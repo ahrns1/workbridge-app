@@ -46,14 +46,17 @@ function View() {
                 <h2 className="t-h1" data-copy="TX-H24-01">{t("TX-H24-01")}</h2>
                 {write && <Btn kind="s" copy="TX-H24-03" href={ROUTES.reviewWrite(write.id)} testId="write-review" />}
               </div>
-              <dl className="kvs c1">
-                <div className="kv">
-                  <dt data-copy="TX-H24-02">{t("TX-H24-02")}</dt>
-                  <dd>{rating
-                    ? <span className="score" data-testid="rating"><Star className="ic" style={STAR_FILL} aria-hidden="true" />{B5.rating.replace("{avg}", rating.avg.toFixed(1)).replace("{n}", String(rating.count))}</span>
-                    : list.length === 0 ? <Tx id="TX-H24-07" /> : "-"}</dd>
-                </div>
-              </dl>
+              {/* 받은 리뷰가 없으면 평점 줄을 두지 않는다. 빈 글은 S3에 한 번만 보인다(하이파이 H-24-b, 대조 다-13). */}
+              {list.length > 0 && (
+                <dl className="kvs c1">
+                  <div className="kv">
+                    <dt data-copy="TX-H24-02">{t("TX-H24-02")}</dt>
+                    <dd>{rating
+                      ? <span className="score" data-testid="rating"><Star className="ic" style={STAR_FILL} aria-hidden="true" />{B5.rating.replace("{avg}", rating.avg.toFixed(1)).replace("{n}", String(rating.count))}</span>
+                      : "-"}</dd>
+                  </div>
+                </dl>
+              )}
             </section>
             <section className="sec" data-section="S3">
               {list.length === 0 ? (

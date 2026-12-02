@@ -151,7 +151,7 @@ function View() {
               <div className="box-b"><p data-copy="TX-H23-07">{t("TX-H23-07")}</p></div>
             </div>
           )}
-          <div className="actrow end"><Btn kind="p" copy="TX-H23-08" onClick={submit} testId="submit" /></div>
+          <div className="actrow end mo-stack"><Btn kind="p" copy="TX-H23-08" onClick={submit} testId="submit" /></div>
         </section>
       </>
     );

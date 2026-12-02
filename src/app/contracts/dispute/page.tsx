@@ -4,6 +4,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { ROUTES } from "@/app/routes";
+import { Info } from "lucide-react";
 import { Badge, Blocked, Btn, Header, Pending, Screen, t } from "@/components/ui";
 import { DetailFrame, useRequireLogin } from "@/components/b4";
 import { B4 } from "@/copy/b4";
@@ -41,6 +42,7 @@ function View() {
     <DetailFrame
       section="S4"
       buttons={[]}
+      headCardMo
       head={
         <>
           <h3 className="t-h3" data-copy="TX-H21-07">{t("TX-H21-07")}</h3>
@@ -67,9 +69,12 @@ function View() {
                   : <p data-copy={RESULT_COPY[result.kind]}>{t(RESULT_COPY[result.kind])}</p>}
               </div>
             ) : (
-              <div className="card" data-testid="dispute-open">
-                <p data-copy="TX-H21-06">{t("TX-H21-06")}</p>
-                <Pending id="분쟁 기준" />
+              <div className="box b-info" role="status" data-testid="dispute-open">
+                <Info className="ic" aria-hidden="true" />
+                <div className="box-b">
+                  <p className="strong" data-copy="TX-H21-06">{t("TX-H21-06")}</p>
+                  <div><Pending id="분쟁 기준" /></div>
+                </div>
               </div>
             )}
           </section>

@@ -50,7 +50,7 @@ function Mine() {
       <div className="stack">
         {band && <Band testId="submitted-band" text={<Tx id="TX-H04-35" />} onClose={() => setBand(false)} />}
         <section className="sec" data-section="S2">
-          <div className="rrow">
+          <div className="rrow mo-stack">
             <h2 className="t-h1" data-copy="TX-H16-01">{t("TX-H16-01")}</h2>
             <Btn kind="p" copy="TX-H16-02" href={ROUTES.newProject()} testId="new-project" />
           </div>

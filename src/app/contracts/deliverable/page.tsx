@@ -2,6 +2,7 @@
 // H-20 결과물 확인 화면. 정본: screens2.yaml H-20(S2, S3, extra_copy, states, drawn a~c), 05_계약_결제.md 단계 표 10행과 예외 9행, 하이파이 H-20-a~c.
 // 클라이언트만 연다. 완료 승인은 확인 상자(CP-10)를 거친다(개발 참고 10절). 결과물 수정 요청은 모델에 확인 문구가 없어 이번 판 전용 글로 확인 상자를 둔다(확인 항목 B5-4).
 // 확인 기한과 수정 횟수는 하이파이 미확정 표지를 그대로 보인다(숫자를 지어내지 않는다, 개발 참고 12절 S2).
+import { Info } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ROUTES } from "@/app/routes";
@@ -62,7 +63,9 @@ function View() {
         <div className="kv"><dt data-copy="TX-H20-05">{t("TX-H20-05")}</dt><dd data-testid="confirm-due">{(() => { const due = E.confirmDueAt(c); return due === undefined ? "-" : B5.confirmDue.replace("{date}", ymd(due)).replace("{n}", String(TEST_VALUES.confirmDeadlineMs / DAY_MS)); })()}</dd></div>
         <div className="kv"><dt data-copy="TX-H20-07">{t("TX-H20-07")}</dt><dd><Pending id="수정 횟수" /> <span data-testid="revision-count">{B5.revisionCount.replace("{n}", String(c.revisionCount ?? 0))}</span></dd></div>
       </dl>
-      {auto ? <p className="note" data-copy="TX-H20-14" data-testid="auto-approved">{t("TX-H20-14")}</p> : <p className="note" data-copy="TX-H20-06">{t("TX-H20-06")}</p>}
+      {auto
+        ? <div className="box b-info" role="status" data-testid="auto-approved"><Info className="ic" aria-hidden="true" /><div className="box-b"><p data-copy="TX-H20-14">{t("TX-H20-14")}</p></div></div>
+        : <p className="note" data-copy="TX-H20-06">{t("TX-H20-06")}</p>}
     </>
   );
 
@@ -89,6 +92,7 @@ function View() {
       confirm={askBox || undefined}
       buttons={buttons}
       head={head}
+      headCardMo
       main={
         <section className="sec" data-section="S2">
           <Btn kind="g" copy="TX-H20-01" href={ROUTES.progress(c.id)} testId="to-progress" />

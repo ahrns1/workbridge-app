@@ -3,7 +3,7 @@
 // 주소 값: id(프로젝트), check(입력 검사를 먼저 보임, H-05-b), busy(제출 처리 중 표시, H-05-c).
 // 작성 내용은 자동으로 임시 저장한다(R-01). 제출하면 같은 화면에서 TX-H05-17과 내 지원 현황 보기 버튼을 보인다(H-05-c 흐름).
 // 이미 지원한 프로젝트를 주소로 열면 프로젝트 상세로 보낸다(03 예외 2행). 모집이 끝났으면 TX-H05-16과 같은 분야 모집 중 프로젝트를 보인다(03 예외 3행).
-import { Info } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ROUTES } from "@/app/routes";
@@ -19,11 +19,13 @@ import type { Account, Application, Project } from "@/domain/types";
 
 interface FormState { amount: string; period: string; message: string; portfolio: string[] }
 
-const formOf = (a: Application | null): FormState => ({
-  amount: a?.proposedAmount != null ? String(a.proposedAmount) : "", period: a?.period ?? "", message: a?.message ?? "", portfolio: a?.portfolioNames ?? [],
+// 새 지원서는 첫 포트폴리오를 고른 상태로 연다(하이파이 H-05-a, b, c 그림. 모델 글에 기본 선택 규칙이 없어 그림을 따른다, 대조 다-3).
+const formOf = (a: Application | null, def: string[]): FormState => ({
+  amount: a?.proposedAmount != null ? String(a.proposedAmount) : "", period: a?.period ?? "", message: a?.message ?? "", portfolio: a ? a.portfolioNames : def,
 });
 const inputOf = (f: FormState) => ({ proposedAmount: parseMoney(f.amount), period: f.period.trim(), message: f.message, portfolioNames: f.portfolio });
-const touched = (f: FormState) => Boolean(f.amount || f.period.trim() || f.message.trim() || f.portfolio.length);
+// 기본 선택만 있고 손대지 않은 지원서는 저장하지 않는다.
+const touched = (f: FormState, def: string[]) => Boolean(f.amount || f.period.trim() || f.message.trim() || f.portfolio.join("\n") !== def.join("\n"));
 
 /** 프로젝트 요약(S2): PC는 오른쪽 따라오는 카드, 모바일은 제목 위 접힌 요약 */
 function Summary({ p }: { p: Project }) {
@@ -44,7 +46,7 @@ function Summary({ p }: { p: Project }) {
 function Form({ me, project, draft, onDone }: { me: Account; project: Project; draft: Application | null; onDone: () => void }) {
   const params = useSearchParams();
   const busyParam = params.get("busy") === "1";
-  const [form, setForm] = useState<FormState>(() => formOf(draft));
+  const [form, setForm] = useState<FormState>(() => formOf(draft, me.profile.portfolioNames.slice(0, 1)));
   const [tried, setTried] = useState(params.get("check") === "1");
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
   const max = TEST_VALUES.messageMaxChars;
 
   const persist = (f: FormState) => {
-    if (!touched(f)) return;
+    if (!touched(f, draft ? [] : me.profile.portfolioNames.slice(0, 1))) return;
     try {
       R.mutate((db, now) => E.saveApplicationDraft(db, me.id, project.id, inputOf(f), now));
       setFailed(false);
@@ -109,7 +111,7 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
             <div className="s8 stack">
               <section className="sec wb-mo-only" data-section="S2">
                 <details className="sum">
-                  <summary><span className="ph">{project.title}</span></summary>
+                  <summary><span className="ph">{project.title}</span><ChevronDown className="ic" aria-hidden="true" /></summary>
                   <div className="sum-b"><Summary p={project} /></div>
                 </details>
               </section>
