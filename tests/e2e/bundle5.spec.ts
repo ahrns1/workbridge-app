@@ -242,14 +242,14 @@ test("합의 취소(C-04): 요청, 상대 거절, 다시 요청, 상대 동의(�
   expect((await contractOf(page, "관리자 페이지 화면 개발")).mutualCancel ?? null).toBeNull();
   await press(page, "mutual-cancel");
   // 정산 비율: 숫자가 아니거나 범위를 벗어나면 보내지 않는다
-  await page.locator("#m-ratio").fill("abc");
+  await page.locator('[data-testid="m-ratio"]:visible').fill("abc");
   await press(page, "confirm-ok");
   await expect(vis(page, "mutual-ratio-error")).toBeVisible();
-  await page.locator("#m-ratio").fill("101");
+  await page.locator('[data-testid="m-ratio"]:visible').fill("101");
   await press(page, "confirm-ok");
   await expect(vis(page, "mutual-ratio-error")).toBeVisible();
   expect((await contractOf(page, "관리자 페이지 화면 개발")).mutualCancel ?? null).toBeNull();
-  await page.locator("#m-ratio").fill("60");
+  await page.locator('[data-testid="m-ratio"]:visible').fill("60");
   await expect(vis(page, "mutual-ratio-split")).toContainText("정산 60%, 환불 40%");
   await shot(page, "mutual-ask");
   await press(page, "confirm-ok");
@@ -264,7 +264,7 @@ test("합의 취소(C-04): 요청, 상대 거절, 다시 요청, 상대 동의(�
   expect((await contractOf(page, "관리자 페이지 화면 개발")).status).toBe("진행 중");
   // 다시 요청하고 상대가 동의한다
   await press(page, "mutual-cancel");
-  await page.locator("#m-ratio").fill("60");
+  await page.locator('[data-testid="m-ratio"]:visible').fill("60");
   await press(page, "confirm-ok");
   await client.reload();
   await press(client, "mutual-agree");
@@ -342,12 +342,16 @@ test("알림을 눌러 새 화면으로: N-25 정산, N-29 리뷰 작성, N-31 �
 });
 
 test("받은 리뷰: 신고하면 접수 표시와 운영자 검토 대기, 리뷰 쓰기는 쓸 계약이 있을 때만", async ({ page }) => {
-  await jump(page, "H-24-a"); // partner2: 받은 리뷰 하나, 쓸 계약 없음
-  await expect(vis(page, "write-review")).toHaveCount(0);
+  await jump(page, "H-24-a"); // partner2: 받은 리뷰 하나, 쓸 계약 하나(하이파이 H-24-a는 리뷰 쓰기가 보인다)
+  await expect(vis(page, "write-review")).toHaveCount(1);
   await expect(vis(page, "reply")).toBeVisible();
   await press(page, "report-review");
   await expect(vis(page, "reported")).toBeVisible();
   expect((await data(page)).reviews.some((r: { reported: boolean }) => r.reported)).toBe(true);
+  // 쓸 계약이 없는 문서아는 리뷰 쓰기가 보이지 않는다
+  const p3 = await otherTab(page, "문서아", "/me/reviews/");
+  await expect(vis(p3, "write-review")).toHaveCount(0);
+  await p3.close();
   // 정하율은 쓸 계약(랜딩 페이지 문구 교정)이 있다
   const p1 = await otherTab(page, "정하율", "/me/reviews/");
   await press(p1, "write-review");

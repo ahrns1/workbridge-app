@@ -2,7 +2,7 @@
 // 묶음 3 입력 화면(H-04, H-05) 공용 부품: 칸 오류, 오류 요약 상자, 금액 칸, 프로젝트 미리보기.
 import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge, t } from "@/components/ui";
+import { Badge, Nobreak, t } from "@/components/ui";
 import { budgetValue, fill, maskName, ymd, parseSkills, budgetOf, type ProjectForm } from "@/domain/display";
 
 /** 칸 아래 오류 글. copy는 하이파이 문구 ID, text는 이번 판 전용 글 */
@@ -60,7 +60,7 @@ export function ProjectPreview({ form, clientName, today, children }: { form: Pr
       <section className="sec" data-section="P-S3">
         <div className="card">
           <dl className="kvs c2">
-            <div className="kv"><dt data-copy="TX-H03-04">{t("TX-H03-04")}</dt><dd>{budget ? `${budget}원` : "예산 협의"}</dd></div>
+            <div className="kv"><dt data-copy="TX-H03-04">{t("TX-H03-04")}</dt><dd>{budget ? <Nobreak text={`${budget}원`} /> : "예산 협의"}</dd></div>
             <div className="kv"><dt data-copy="TX-H03-05">{t("TX-H03-05")}</dt><dd>{form.period}</dd></div>
             <div className="kv"><dt data-copy="TX-H03-06">{t("TX-H03-06")}</dt><dd>{form.workMode}</dd></div>
             <div className="kv"><dt data-copy="TX-H03-07">{t("TX-H03-07")}</dt><dd>{form.workType}</dd></div>

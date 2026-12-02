@@ -192,6 +192,18 @@ export function Confirm({ label, title, body, children }: { label: string; title
 
 // ---------- CP-11 금액 표 ----------
 
+/** 금액 문자열(예: "3,000,000~4,000,000")은 숫자 중간에서 줄바뀜하지 않는다. 범위는 "~" 뒤에서만 줄바뀜을 허용한다. */
+export function Nobreak({ text }: { text: string }) {
+  const parts = text.split("~");
+  return (
+    <>
+      {parts.map((s, i) => (
+        <span key={i} style={{ whiteSpace: "nowrap" }}>{s}{i < parts.length - 1 ? <>~<wbr /></> : null}</span>
+      ))}
+    </>
+  );
+}
+
 export const won = (n: number | null | undefined) => (n === null || n === undefined ? "" : `${n.toLocaleString("ko-KR")}원`);
 
 export function AmountTable({ rows }: { rows: { label: string; value: ReactNode; total?: boolean }[] }) {
@@ -392,7 +404,7 @@ export function LandingCard({ p, applicants, today, expanded }: { p: Project; ap
         <h3 className="lc-t">{p.title}</h3>
         <p className="lc-c">
           {budget
-            ? <span className="lc-term"><span className="lc-k">{splitLabel(F.terms[0])[0]}</span><span className="lc-v">{budget}원</span></span>
+            ? <span className="lc-term"><span className="lc-k">{splitLabel(F.terms[0])[0]}</span><span className="lc-v"><Nobreak text={`${budget}원`} /></span></span>
             : <span className="lc-term"><span className="lc-v">{NO_BUDGET}</span></span>}
           <span className="lc-term"><span className="lc-k">{splitLabel(F.terms[1])[0]}</span><span>{p.period}</span></span>
           {p.workMode && <span className="lc-term"><span>{p.workMode}</span></span>}

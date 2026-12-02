@@ -200,7 +200,8 @@ function View() {
   return (
     <DetailFrame
       section="S6"
-      top={<>{error}{askBox}{changeBox}</>}
+      top={<>{error}{changeBox}</>}
+      confirm={askBox || undefined}
       buttons={buttons}
       head={head}
       notes={<>{notes}{warn}{cancelNote}</>}

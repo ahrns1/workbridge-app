@@ -63,7 +63,7 @@ function View() {
   const buttons: SideBtn[] = [];
   let head: React.ReactNode = null;
   if (disputed) {
-    head = <p className="note" data-copy="TX-H10-13">{t("TX-H10-13")}</p>;
+    head = <p className="note" data-copy="TX-H10-13">{t("TX-H10-13")}</p>; // PC 카드 안, 모바일은 아래 고정 띠 안(하이파이 H-10-b, H-10-e)
     buttons.push(chat);
   } else if (!isClient && st === "진행 중") {
     buttons.push({ key: "submit", kind: "p", copy: "TX-H10-05", onClick: () => { setAsk(null); setFormErr(""); setForm(true); }, testId: "submit-deliverable" }, chat);
@@ -112,8 +112,9 @@ function View() {
       ) : (<>
         {ask === "mutual" && (
           <div className="fld">
-            <label className="lab" htmlFor="m-ratio">{B5.mutualRatioLabel}</label>
-            <input id="m-ratio" className={`in${mErr ? " is-err" : ""}`} type="text" inputMode="numeric" value={mRatio} aria-invalid={mErr || undefined} onChange={(e) => { setMRatio(e.target.value); setMErr(false); }} />
+            {/* 확인 상자는 PC 카드와 모바일 띠에 한 번씩 그려지므로 id를 쓰지 않는다. 이름은 aria-label로 준다. */}
+            <span className="lab">{B5.mutualRatioLabel}</span>
+            <input data-testid="m-ratio" aria-label={B5.mutualRatioLabel} className={`in${mErr ? " is-err" : ""}`} type="text" inputMode="numeric" value={mRatio} aria-invalid={mErr || undefined} onChange={(e) => { setMRatio(e.target.value); setMErr(false); }} />
             {mErr && <p className="ferr" role="alert" data-testid="mutual-ratio-error"><TriangleAlert className="ic" aria-hidden="true" /><span>{B5.mutualRatioErr}</span></p>}
             <p className="help">{B5.mutualRatioHelp}</p>
             {mRatioVal !== null && <p className="help" data-testid="mutual-ratio-split">{B5.mutualRatioSplit.replace("{r}", String(mRatioVal)).replace("{f}", String(100 - mRatioVal))}</p>}
@@ -172,9 +173,11 @@ function View() {
   return (
     <DetailFrame
       section="S5"
-      top={<>{error}{sent && <Band testId="sent-note" text={B5.submitted} onClose={() => setSent(false)} />}{askBox}{formBox}</>}
+      top={<>{error}{sent && <Band testId="sent-note" text={B5.submitted} onClose={() => setSent(false)} />}{formBox}</>}
+      confirm={askBox || undefined}
       buttons={buttons}
-      head={head}
+      cardHead={head}
+      barNote={head}
       main={
         <>
           <section className="sec" data-section="S2">

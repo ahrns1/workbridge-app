@@ -2,7 +2,7 @@
 // 묶음 4 화면(H-06~H-10, H-19, H-25) 공용 부품: 명령 실행 도우미, 서버 오류 상자, 오른쪽 행동 카드와 모바일 고정 띠, 계약 진행 타임라인.
 import { Calendar, Check, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ROUTES } from "@/app/routes";
 import { Badge, Btn, Pending, Tx, t, type BtnKind } from "@/components/ui";
 import * as R from "@/data/repository";
@@ -41,13 +41,21 @@ export function ErrorBox({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-/** 확인 상자가 열리면 화면 가운데로 올리고 초점을 준다(개발 참고 10절). 모바일 아래 고정 띠가 아래 요소를 덮지 않게 한다. */
+/**
+ * 확인 상자가 열리면 화면 가운데로 올리고 초점을 준다(개발 참고 10절). 모바일 아래 고정 띠가 아래 요소를 덮지 않게 한다.
+ * DetailFrame은 PC 카드와 모바일 띠에 같은 확인 상자를 한 번씩 그리고 폭으로 숨긴다. 그래서 상자 여러 개를 받아 보이는 것에 초점을 준다.
+ */
 export function useConfirmFocus(open: unknown) {
-  const ref = useRef<HTMLDivElement>(null);
+  const nodes = useRef(new Set<HTMLDivElement>());
+  const ref = useCallback((node: HTMLDivElement | null) => { if (node) nodes.current.add(node); }, []);
   useEffect(() => {
     if (!open) return;
-    ref.current?.scrollIntoView?.({ block: "center" });
-    ref.current?.focus();
+    const live = [...nodes.current].filter((n) => n.isConnected);
+    nodes.current = new Set(live);
+    const visible = live.filter((n) => n.getClientRects().length > 0);
+    const target = visible.at(-1) ?? live.at(-1);
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus();
   }, [open]);
   return ref;
 }
@@ -63,14 +71,16 @@ const sideBtn = (b: SideBtn, wide: boolean) => (
 /**
  * 본문 8열 + 오른쪽 4열 따라오는 카드(하이파이 detail 틀). PC는 오른쪽 카드에 버튼 전부와 글,
  * 모바일은 화면 아래 고정 띠에 앞 버튼 두 개, 본문 끝에 나머지 버튼과 글을 둔다(H-03과 같은 방식).
- * top은 본문 단 위쪽(확인 상자, 오류 상자), head는 PC 카드 안과 모바일 본문 끝 버튼 위의 글, cardHead는 PC 카드 안에만 두는 글, barHead는 모바일 띠 안 버튼 앞의 부품(예: 결제 금액).
+ * confirm이 있으면(하이파이 6.4 패턴) PC는 카드 안 버튼 자리를, 모바일은 아래 고정 띠 자리를 확인 상자가 대신한다. 원래 버튼은 숨긴다.
+ * barNote는 모바일 아래 고정 띠 안 버튼 위의 글이다(H-10-b와 H-10-e 안내). PC 카드에는 cardHead로 따로 둔다.
+ * top은 본문 단 위쪽(오류 상자), head는 PC 카드 안과 모바일 본문 끝 버튼 위의 글, cardHead는 PC 카드 안에만 두는 글, barHead는 모바일 띠 안 버튼 앞의 부품(예: 결제 금액).
  */
-export function DetailFrame({ top, main, buttons, head, cardHead, notes, section, bar, barMax = 2 }: {
-  top?: ReactNode; main: ReactNode; buttons: SideBtn[]; head?: ReactNode; cardHead?: ReactNode; notes?: ReactNode; section: string; bar?: ReactNode; barMax?: number;
+export function DetailFrame({ top, confirm, main, buttons, head, cardHead, barNote, notes, section, bar, barMax = 2 }: {
+  top?: ReactNode; confirm?: ReactNode | false; main: ReactNode; buttons: SideBtn[]; head?: ReactNode; cardHead?: ReactNode; barNote?: ReactNode; notes?: ReactNode; section: string; bar?: ReactNode; barMax?: number;
 }) {
   const barButtons = buttons.slice(0, barMax);
   const rest = buttons.slice(barMax);
-  const hasSide = buttons.length > 0 || !!head || !!cardHead || !!notes;
+  const hasSide = buttons.length > 0 || !!confirm || !!head || !!cardHead || !!notes;
   return (
     <>
       <main className="wrap pg">
@@ -79,10 +89,10 @@ export function DetailFrame({ top, main, buttons, head, cardHead, notes, section
             <div className="s8 stack">
               {top}
               {main}
-              {(rest.length > 0 || notes || head) && (
+              {((!confirm && rest.length > 0) || notes || head) && (
                 <section className="sec wb-mo-only" data-section={`${section}-행동`}>
                   {head}
-                  {rest.length > 0 && <div className="acts">{rest.map((b) => sideBtn(b, true))}</div>}
+                  {!confirm && rest.length > 0 && <div className="acts">{rest.map((b) => sideBtn(b, true))}</div>}
                   {notes}
                 </section>
               )}
@@ -93,7 +103,7 @@ export function DetailFrame({ top, main, buttons, head, cardHead, notes, section
                   <div className="card sticky">
                     {head}
                     {cardHead}
-                    {buttons.length > 0 && <div className="acts">{buttons.map((b) => sideBtn(b, true))}</div>}
+                    {confirm || (buttons.length > 0 && <div className="acts">{buttons.map((b) => sideBtn(b, true))}</div>)}
                     {notes}
                   </div>
                 </section>
@@ -102,9 +112,10 @@ export function DetailFrame({ top, main, buttons, head, cardHead, notes, section
           </div>
         </div>
       </main>
-      {(barButtons.length > 0 || bar) && (
+      {(barButtons.length > 0 || bar || barNote || confirm) && (
         <div className="mbar wb-mo-only" data-section={section}>
-          <div className={`bar-b${bar ? " split" : ""}`}>{bar}{barButtons.map((b) => sideBtn(b, false))}</div>
+          {!confirm && barNote}
+          {confirm || <div className={`bar-b${bar ? " split" : ""}`}>{bar}{barButtons.map((b) => sideBtn(b, false))}</div>}
         </div>
       )}
     </>

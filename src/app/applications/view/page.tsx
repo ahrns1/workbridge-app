@@ -54,18 +54,16 @@ function View() {
   return (
     <DetailFrame
       section="S5"
-      top={
-        <>
-          {error}
-          {open && (
+      top={error}
+      confirm={
+        open && (
             <div ref={askRef} tabIndex={-1} data-testid="confirm-box" onKeyDown={(e) => { if (e.key === "Escape") setAsk(false); }}>
               <Confirm label="선정 확인" title={<Tx id="TX-H07-10" />} body={<Tx id="TX-H07-11" />}>
                 <Btn kind="p" copy="TX-H07-12" wide onClick={select} testId="confirm-ok" />
                 <Btn kind="s" copy="TX-H07-13" wide onClick={() => setAsk(false)} testId="confirm-back" />
               </Confirm>
             </div>
-          )}
-        </>
+        )
       }
       buttons={buttons}
       notes={notes}

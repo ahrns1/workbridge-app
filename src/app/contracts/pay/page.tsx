@@ -22,7 +22,7 @@ function View() {
   const router = useRouter();
   const { db, me, ready } = useDb();
   const [ask, setAsk] = useState(false);
-  const [method, setMethod] = useState<string>("");
+  const [method, setMethod] = useState<string>(METHODS[0]); // 하이파이 H-09-a, b: 첫 결제 수단이 선택된 상태
   const [methodErr, setMethodErr] = useState(false);
   const [done, setDone] = useState(false);
   const { run, error } = useRun();
@@ -65,18 +65,16 @@ function View() {
   return (
     <DetailFrame
       section="S6"
-      top={
-        <>
-          {error}
-          {ask && (
+      top={error}
+      confirm={
+        ask && (
             <div ref={askRef} tabIndex={-1} data-testid="confirm-box" onKeyDown={(e) => { if (e.key === "Escape") setAsk(false); }}>
               <Confirm label="계약 취소" title={<Tx id="TX-H09-15" />}>
                 <Btn kind="d" copy="TX-H09-16" wide onClick={cancel} testId="confirm-ok" />
                 <Btn kind="s" copy="TX-H09-17" wide onClick={() => setAsk(false)} testId="confirm-back" />
               </Confirm>
             </div>
-          )}
-        </>
+        )
       }
       buttons={buttons}
       cardHead={total}

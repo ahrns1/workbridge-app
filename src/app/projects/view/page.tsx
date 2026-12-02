@@ -6,7 +6,7 @@ import { Info, TriangleAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ROUTES } from "@/app/routes";
-import { Badge, Band, Blocked, Btn, Confirm, Header, ProjectCard, Screen, Tx, t, type BtnKind } from "@/components/ui";
+import { Badge, Band, Blocked, Btn, Confirm, Header, Nobreak, ProjectCard, Screen, Tx, t, type BtnKind } from "@/components/ui";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { budgetValue, fill, isPublic, maskName, sameCategoryOpen, ymd } from "@/domain/display";
@@ -156,7 +156,7 @@ function Detail() {
               <section className="sec" data-section="S3">
                 <div className="card">
                   <dl className="kvs c2">
-                    <div className="kv"><dt data-copy="TX-H03-04">{t("TX-H03-04")}</dt><dd>{budget ? `${budget}원` : "예산 협의"}</dd></div>
+                    <div className="kv"><dt data-copy="TX-H03-04">{t("TX-H03-04")}</dt><dd>{budget ? <Nobreak text={`${budget}원`} /> : "예산 협의"}</dd></div>
                     <div className="kv"><dt data-copy="TX-H03-05">{t("TX-H03-05")}</dt><dd>{p.period}</dd></div>
                     <div className="kv"><dt data-copy="TX-H03-06">{t("TX-H03-06")}</dt><dd>{p.workMode}</dd></div>
                     <div className="kv"><dt data-copy="TX-H03-07">{t("TX-H03-07")}</dt><dd>{p.workType}</dd></div>

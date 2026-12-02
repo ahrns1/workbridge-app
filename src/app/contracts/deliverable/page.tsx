@@ -85,7 +85,8 @@ function View() {
   return (
     <DetailFrame
       section="S3"
-      top={<>{error}{askBox}</>}
+      top={error}
+      confirm={askBox || undefined}
       buttons={buttons}
       head={head}
       main={

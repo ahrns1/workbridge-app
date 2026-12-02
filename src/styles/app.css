@@ -69,3 +69,9 @@ fieldset.fld > legend.lab { margin-bottom: var(--wb-space-8); }
 
 /* 묶음 6: 운영자 화면은 모바일에서 판정 카드를 본문 아래에 쌓는다(PC만 그렸다, D3-01 가). 본문과 카드 사이를 띄운다 */
 @media (max-width: 767px) { .g12 > .op-side { margin-top: var(--wb-space-24); } }
+
+/* 하이파이 모바일 틀은 정보 칸(dl)을 1열로 쌓는다. PC 2열 배치는 그대로 둔다(F-02). */
+@media (max-width: 767px) { .kvs.c2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* 지원 상태 칩 줄(H-18): 가로로 밀지 않고 여러 줄로 감아 모두 보인다. 칩 글자는 중간에서 줄바뀜하지 않는다(F-10). */
+.chips.wrapped .chip { white-space: nowrap; }

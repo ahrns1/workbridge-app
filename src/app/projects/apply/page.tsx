@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ROUTES } from "@/app/routes";
 import { ErrorSummary, FieldError, MoneyInput } from "@/components/form";
-import { Badge, Blocked, Btn, Header, Pending, ProjectCard, Screen, Tx, t } from "@/components/ui";
+import { Badge, Blocked, Btn, Header, Nobreak, Pending, ProjectCard, Screen, Tx, t } from "@/components/ui";
 import { B3 } from "@/copy/b3";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
@@ -33,7 +33,7 @@ function Summary({ p }: { p: Project }) {
       <Badge status="모집 중" copy="TX-H05-01" />
       <h3 className="t-h3" data-testid="summary-title">{p.title}</h3>
       <dl className="kvs c1">
-        <div className="kv"><dt data-copy="TX-H05-02">{t("TX-H05-02")}</dt><dd>{budget ? `${budget}원` : "예산 협의"}</dd></div>
+        <div className="kv"><dt data-copy="TX-H05-02">{t("TX-H05-02")}</dt><dd>{budget ? <Nobreak text={`${budget}원`} /> : "예산 협의"}</dd></div>
         <div className="kv"><dt data-copy="TX-H05-03">{t("TX-H05-03")}</dt><dd>{p.recruitDeadline}</dd></div>
       </dl>
       <Btn kind="g" copy="TX-H05-04" href={ROUTES.project(p.id)} />

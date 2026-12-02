@@ -61,8 +61,8 @@ function Mine() {
       <div key={a.id} ref={focused ? focusRef : undefined} className="card app-row" data-testid="app-row" data-status={a.status} aria-current={focused || undefined}>
         <div className="ac-h">
           <Badge status={a.status} prefix="내 지원" copy={copy} />
-          <h3 className="t-h3">{p?.title ?? ""}</h3>
         </div>
+        <h3 className="t-h3">{p?.title ?? ""}</h3>
         {a.status === "미선정" ? (
           <p data-copy="TX-H18-14">{t("TX-H18-14")}</p>
         ) : (
@@ -96,7 +96,7 @@ function Mine() {
         <section className="sec wb-mo-only" data-section="S3">
           <div className="frow">
             <span className="lab" data-copy="TX-H18-02">{t("TX-H18-02")}</span>
-            <div className="chips scroll" role="group" aria-label={t("TX-H18-02")}>
+            <div className="chips wrapped" role="group" aria-label={t("TX-H18-02")}>
               {options.map(([v, label]) => (
                 <button key={v} type="button" className={`chip${filter === v ? " is-on" : ""}`} aria-pressed={filter === v} onClick={() => setFilter(v)} data-testid={`chip-${v || "all"}`}>{label}</button>
               ))}

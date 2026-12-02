@@ -67,12 +67,10 @@ test("핵심 흐름: 등록, 검수, 지원, 선정, 확정, 양측 서명, 모�
   await partner.goto(`/contracts/view/?id=${c.id}`);
   await press(partner, "sign");
   await expect(vis(partner, "seal-client").locator('[data-signed="1"]')).toBeVisible();
-  // 클라이언트: 결제하기 -> 결제 수단 고르지 않고 결제 -> 오류 -> 결제 -> 진행 화면
+  // 클라이언트: 결제하기 -> 첫 결제 수단이 기본으로 골라져 있다(하이파이 H-09-a) -> 결제 -> 진행 화면
   await page.goto(`/contracts/view/?id=${c.id}`);
   await press(page, "to-pay");
-  await press(page, "pay");
-  await expect(vis(page, "method-error")).toBeVisible();
-  await page.locator('[data-testid="method-1"]').evaluate((n) => (n as HTMLInputElement).click());
+  await expect(page.locator('[data-testid="method-1"]')).toBeChecked();
   await press(page, "pay");
   await expect(page).toHaveURL(/contracts\/progress/);
   expect((await data(page)).contracts.find((x: { id: string }) => x.id === c.id).status).toBe("진행 중");

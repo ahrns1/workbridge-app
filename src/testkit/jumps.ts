@@ -214,6 +214,23 @@ const REV = "랜딩 페이지 문구 교정"; // 완료, 리뷰 기한 안, 양�
 const reviewPath = (title: string) => (db: Db) => ROUTES.reviewWrite(contractOf(db, title).id);
 const reviewOf = (db: Db, author: string, title: string) => db.reviews.find((r) => r.authorId === author && r.contractId === contractOf(db, title).id)!;
 
+/** 리뷰 기한 안에 끝난 계약 하나를 더한다(클라이언트 C1과 파트너). 파트너와 C1 모두 아직 리뷰를 쓰지 않았다(H-24 "리뷰 쓰기" 버튼이 보이는 상태). */
+function addCompleted(db: Db, partner: string, category: string, title: string, now: number): string {
+  const pid = makeOpen(db, C1, title, now);
+  const p = db.projects.find((x) => x.id === pid)!;
+  p.category = category;
+  const aid = E.submitApplication(db, partner, pid, { proposedAmount: 500_000, period: "2주", message: "지원합니다.", portfolioNames: [] }, now);
+  const cid = E.selectApplicant(db, C1, aid, now);
+  E.editContract(db, C1, cid, { dueDate: ymd(now + 14 * DAY) }, now);
+  E.confirmContract(db, C1, cid, now);
+  E.signContract(db, C1, cid, now);
+  E.signContract(db, partner, cid, now);
+  E.payContract(db, C1, cid, now);
+  E.submitDeliverable(db, partner, cid, { note: "결과물을 전달드립니다.", fileNames: [] }, now);
+  E.approveCompletion(db, C1, cid, now);
+  return cid;
+}
+
 JUMPS.push(
   { id: "H-20-a", account: "client1", path: onContract(WAIT, ROUTES.deliverable), expect: ["TX-H20-01", "TX-H20-02", "TX-H20-03", "TX-H20-04", "TX-H20-05", "TX-H20-06", "TX-H20-07", "TX-H20-08", "TX-H20-09"] },
   { id: "H-20-b", account: "client1", path: onContract(WAIT, (id) => ROUTES.deliverable(id, { confirm: true })), expect: ["TX-H20-10", "TX-H20-11", "TX-H20-12", "TX-H20-13"] },
@@ -229,8 +246,10 @@ JUMPS.push(
   // 상대 기다림: 내가 먼저 제출한 뒤
   { id: "H-23-d", account: "client1", prepare: (db, now) => { E.submitReview(db, C1, contractOf(db, REV).id, { stars: 4, items: [4, 4, 4, 4], text: "" }, now); }, path: reviewPath(REV), expect: ["TX-H23-01", "TX-H23-21"] },
   // 양쪽 공개와 답글: 예시 데이터의 완료 계약(파트너 P2가 받은 리뷰와 내 답글). 리뷰 쓰기 버튼은 쓸 계약이 있는 사람에게만 보인다
-  { id: "H-24-a", account: "partner2", path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-02", "TX-H24-06", "TX-H24-05"] },
-  { id: "H-24-b", account: null, fresh: "partner", path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-02", "TX-H24-07"] },
+  // 하이파이는 세 상태 모두 "리뷰 쓰기"가 보인다. 쓸 수 있는 계약(리뷰 기한 안의 끝난 계약)을 준비한다.
+  { id: "H-24-a", account: "partner2", prepare: (db, now) => { addCompleted(db, P2, "디자인", "리뷰 쓰기용 배너 제작", now); }, path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-02", "TX-H24-03", "TX-H24-06", "TX-H24-05"] },
+  // 받은 리뷰가 없고 쓸 계약만 있는 파트너(예시 데이터의 P1: 랜딩 페이지 문구 교정)
+  { id: "H-24-b", account: "partner1", path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-03", "TX-H24-07"] },
   // 가려진 리뷰: 클라이언트가 쓴 리뷰를 파트너가 신고하고 운영자가 위반으로 판정했다
   { id: "H-24-c", account: "partner1", prepare: (db, now) => {
     const c = contractOf(db, REV).id;
@@ -238,7 +257,12 @@ JUMPS.push(
     E.submitReview(db, P1, c, { stars: 5, items: [5, 5, 5, 5], text: "감사합니다." }, now);
     E.reportReview(db, P1, reviewOf(db, C1, REV).id);
     E.moderateReview(db, OP, reviewOf(db, C1, REV).id, "위반");
-  }, path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-08"] },
+    // 공개됐고 답글이 없는 리뷰(답글 쓰기와 신고가 보인다)와, 아직 쓰지 않은 계약(리뷰 쓰기가 보인다)
+    const open = addCompleted(db, P1, "웹 개발", "답글 시험용 페이지 개발", now);
+    E.submitReview(db, C1, open, { stars: 4, items: [4, 4, 4, 4], text: "일정에 맞춰 전달해 주셨습니다." }, now);
+    E.submitReview(db, P1, open, { stars: 5, items: [5, 5, 5, 5], text: "감사합니다." }, now);
+    addCompleted(db, P1, "웹 개발", "리뷰 쓰기용 문서 작성", now);
+  }, path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-03", "TX-H24-04", "TX-H24-05", "TX-H24-08"] },
   { id: "H-26-a", account: "client1", path: fixed(ROUTES.notificationSettings), expect: ["TX-H26-01", "TX-H26-02", "TX-H26-03", "TX-H26-04", "TX-H26-05"] },
   { id: "H-26-b", account: "client1", path: fixed(ROUTES.notificationSettingsDenied), expect: ["TX-H26-01", "TX-H26-06", "TX-H26-03"] },
 );
