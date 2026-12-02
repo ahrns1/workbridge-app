@@ -27,7 +27,8 @@ function project(title: string, category: string, extra: Partial<ProjectInput>, 
     title, category, workType: "외주",
     description: `${title}를 맡아 줄 파트너를 찾습니다. 업무 범위와 결과물은 상세 설명을 보고 지원해 주십시오.`,
     skills: category === "디자인" ? ["Figma", "UI 디자인"] : ["React", "TypeScript"],
-    fileNames: [], budget: { kind: "fixed", min: 1_500_000 }, period: "4주", workMode: "원격",
+    // 참고 파일 하나(하이파이 H-03 S4 "참고 파일" 구역 재현, 대조 F-04)
+    fileNames: [`${title} 요구사항.pdf`], budget: { kind: "fixed", min: 1_500_000 }, period: "4주", workMode: "원격",
     recruitDeadline: ymd(now + 10 * DAY), ...extra,
   };
 }

@@ -83,8 +83,9 @@ export const JUMPS: Jump[] = [
   { id: "H-12-b", account: "client1", path: fixed(ROUTES.safety), expect: ["LD-L-05-1", "TX-GH-03"] },
   { id: "H-13-a", account: null, path: fixed(ROUTES.faq), expect: ["LD-L-09-1", "LD-L-09-2", "LD-L-09-3", "LD-L-09-4"] },
   { id: "H-13-b", account: "partner1", path: fixed(ROUTES.faq), expect: ["LD-L-09-1", "TX-GH-03"] },
-  { id: "H-02-a", account: "partner1", path: fixed(ROUTES.projects()), expect: ["TX-H02-01", "TX-H02-04", "TX-H02-12", "TX-H02-17"] },
-  { id: "H-02-b", account: "partner1", path: fixed("/projects/?q=맞는 프로젝트가 없는 검색어"), expect: ["TX-H02-20", "TX-H02-21", "TX-H02-10"] },
+  // 하이파이 H-02-a는 고른 조건 칩(모바일)과 "더 보기"(결과 10개 초과)가 보인다(대조 F-05). 분야 필터를 건 주소로 열고 웹 개발 모집 중 프로젝트를 9개 더한다.
+  { id: "H-02-a", account: "partner1", prepare: (db, now) => { for (let i = 1; i <= 9; i++) makeOpen(db, C2, `웹 개발 추가 모집 ${i}`, now); }, path: fixed(ROUTES.projects("웹 개발")), expect: ["TX-H02-01", "TX-H02-04", "TX-H02-12", "TX-H02-17", "TX-H02-19"] },
+  { id: "H-02-b", account: "partner1", path: fixed("/projects/?category=웹 개발&q=맞는 프로젝트가 없는 검색어"), expect: ["TX-H02-20", "TX-H02-21", "TX-H02-10"] },
   { id: "H-03-a", account: "client1", path: byTitle("쇼핑몰 상품 상세 페이지 개편"), expect: ["TX-H03-23", "TX-H03-22", "TX-H03-24", "TX-H03-20"] },
   { id: "H-03-b", account: "client1", path: byTitle("회원 관리 기능 추가 개발"), expect: ["TX-H03-26", "TX-H03-34", "TX-H03-25", "TX-H03-27", "TX-H03-20"] },
   { id: "H-03-c", account: "partner2", path: byTitle("예약 관리 대시보드 개발"), expect: ["TX-H03-13", "TX-H03-14", "TX-H03-15"] },
@@ -113,7 +114,8 @@ export const JUMPS: Jump[] = [
   { id: "H-04-c", account: "client2", prepare: (db, now) => { E.saveProjectDraft(db, C2, fullInput(now), now); }, path: newPath({ step: 3 }), expect: ["TX-H04-23", "TX-H04-24", "TX-H04-25", "TX-H04-26", "TX-H04-27", "TX-H04-28", "TX-H04-12", "TX-H04-14"] },
   // 입력 오류: 제목만 비운 임시 저장을 열고 입력 검사를 먼저 보인다
   { id: "H-04-d", account: "client2", prepare: (db, now) => { E.saveProjectDraft(db, C2, fullInput(now, { title: "" }), now); }, path: newPath({ step: 1, check: true }), expect: ["TX-CM-11", "TX-H04-29", "TX-H04-13"] },
-  { id: "H-04-e", account: "client2", prepare: (db, now) => { E.saveProjectDraft(db, C2, fullInput(now), now); }, path: newPath({ step: 3, preview: true, busy: true }), expect: ["TX-H04-17", "TX-CM-03", "TX-H04-12", "TX-H03-04", "TX-H03-10"] },
+  // 미리보기에 "참고 파일" 구역이 보이게 파일 하나를 넣는다(하이파이 H-04-e, 대조 F-04와 같은 원인)
+  { id: "H-04-e", account: "client2", prepare: (db, now) => { E.saveProjectDraft(db, C2, fullInput(now, { fileNames: ["시안 등록 요구사항.pdf"] }), now); }, path: newPath({ step: 3, preview: true, busy: true }), expect: ["TX-H04-17", "TX-CM-03", "TX-H04-12", "TX-H03-04", "TX-H03-10"] },
   { id: "H-05-a", account: "partner1", path: applyPath(APPLY_TITLE), expect: ["TX-H05-05", "TX-H05-06", "TX-H05-08", "TX-H05-09", "TX-H05-10", "TX-H05-11", "TX-H05-12", "TX-H05-13"] },
   { id: "H-05-b", account: "partner1", path: applyPath(APPLY_TITLE, { check: true }), expect: ["TX-CM-11", "TX-H05-14", "TX-H05-15", "TX-H05-13"] },
   { id: "H-05-c", account: "partner1", path: applyPath(APPLY_TITLE, { busy: true }), expect: ["TX-H05-05", "TX-H05-12", "TX-CM-03"] },
