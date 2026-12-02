@@ -88,7 +88,7 @@ export function TestPanel() {
                   </li>
                 ))}
               </ul>
-              <p className="wb-testkit-cap">운영자 등록 검수 화면(이번 판 범위 밖)을 대신합니다.</p>
+              <p className="wb-testkit-cap">운영자 등록 검수 화면(H-31)과 같은 일을 합니다. 운영자 계정으로 로그인해도 같은 일을 할 수 있습니다.</p>
             </div>
           )}
 
@@ -144,7 +144,7 @@ function StateJumps() {
           </li>
         ))}
       </ul>
-      <p className="wb-testkit-cap">바로가기는 예시 데이터를 다시 채웁니다. 지금 {JUMPS.length}개 / 그림 상태 {DRAWN_STATES.length}개(나머지는 뒤 묶음에서 더합니다).</p>
+      <p className="wb-testkit-cap">바로가기는 예시 데이터를 다시 채웁니다. 지금 {JUMPS.length}개 / 그림 상태 {DRAWN_STATES.length}개.</p>
     </div>
   );
 }

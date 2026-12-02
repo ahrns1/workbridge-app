@@ -1,4 +1,4 @@
-// 하이파이 갤러리 CSS(model-snapshot/hifi2.style.css)를 앱 CSS로 바꾼다.
+// 하이파이 갤러리 CSS(model-snapshot/hifi3.style.css)를 앱 CSS로 바꾼다.
 // 출력: src/styles/hifi.gen.css (손으로 고치지 않는다)
 // 규칙
 //  - 갤러리 전용 규칙(.gal, .toc, .state, .pair, .vp, 틀 폭과 접힘 높이)은 버린다.
@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
-const css = readFileSync(ROOT + "model-snapshot/hifi2.style.css", "utf8");
+const css = readFileSync(ROOT + "model-snapshot/hifi3.style.css", "utf8");
 
 const MEDIA = {
   mo: "@media (max-width: 767px)",
@@ -63,7 +63,7 @@ for (const { sel, body } of blocks) {
 }
 
 const res =
-  "/* 생성물: scripts/gen-css.mjs가 model-snapshot/hifi2.style.css에서 만든다. 손으로 고치지 않는다. */\n" +
+  "/* 생성물: scripts/gen-css.mjs가 model-snapshot/hifi3.style.css에서 만든다. 손으로 고치지 않는다. */\n" +
   out.base.join("\n") + "\n" +
   ["tb", "pc", "mo"].map((k) => `${MEDIA[k]}{\n${out[k].join("\n")}\n}`).join("\n") + "\n";
 mkdirSync(ROOT + "src/styles", { recursive: true });

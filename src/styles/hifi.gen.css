@@ -1,4 +1,4 @@
-/* 생성물: scripts/gen-css.mjs가 model-snapshot/hifi2.style.css에서 만든다. 손으로 고치지 않는다. */
+/* 생성물: scripts/gen-css.mjs가 model-snapshot/hifi3.style.css에서 만든다. 손으로 고치지 않는다. */
 :root{
   --wb-accent-emphasis:#41476E;--wb-accent-hover:#303558;--wb-accent-subtle:#ECEFFF;--wb-accent-fg:#41476E;--wb-seal:#944A4B;
   --wb-fg-default:#1E1F25;--wb-fg-muted:#515259;--wb-fg-subtle:#6A6B73;
@@ -358,6 +358,11 @@ svg.st-on{fill:currentColor}
 .mfull ul{display:flex;flex-direction:column;gap:var(--wb-space-8)}
 .mi{display:flex;align-items:center;min-height:var(--wb-size-control);padding:0 var(--wb-space-12);text-decoration:none;border-radius:var(--wb-radius-md)}
 .mfull .mi{border-bottom:var(--wb-line-1) solid var(--wb-border-subtle);border-radius:0;padding:0}
+.optag{font:var(--wb-text-badge);background:var(--wb-status-attention-bg);color:var(--wb-status-attention-fg);flex:none}
+.nl.is-cur{font:var(--wb-text-body-strong);box-shadow:inset 0 calc(var(--wb-line-2) * -1) 0 var(--wb-accent-emphasis);border-radius:0}
+.inf{display:inline-block;font:var(--wb-text-caption);color:var(--wb-fg-muted);background:var(--wb-bg-subtle);border:var(--wb-line-1) dotted var(--wb-border-strong);border-radius:var(--wb-radius-sm);padding:0 var(--wb-space-4);width:max-content}
+.h3row{display:flex;align-items:center;gap:var(--wb-space-8);flex-wrap:wrap}
+.card .acts{margin-top:var(--wb-space-4)}
 @media (min-width: 768px) and (max-width: 1199px){
 .wrap{width:auto;margin:0 var(--wb-space-24)}
 .gh-in{width:auto;margin:0 var(--wb-space-24)}

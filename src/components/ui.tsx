@@ -4,7 +4,7 @@
 
 import { CircleCheck, CircleDot, CircleMinus, Clock, Info, TriangleAlert, Check, Bell, Menu } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { COPY, LANDING, LANDING_CARD, PENDING } from "@/copy/model.gen";
 import { ROUTES, ctaHref } from "@/app/routes";
@@ -253,6 +253,7 @@ export function Header({ nav = "role" }: { nav?: "landing" | "role" }) {
   const unread = me && db ? db.notifications.filter((n) => n.userId === me.id && !n.readAt).length : 0;
   const logout = () => { setOpen(""); R.logout(); router.push(ROUTES.home); };
   const close = () => setOpen("");
+  if (me?.role === "operator") return <OperatorHeader onLogout={logout} />;
 
   const landingNav: MenuItem[] = [
     { copy: "LD-L-01-2", href: ctaHref("B-01", me) },
@@ -306,6 +307,48 @@ export function Header({ nav = "role" }: { nav?: "landing" | "role" }) {
       )}
       {open === "mfull" && (
         <div className="mfull wb-mo-only" role="menu" aria-label={t("TX-GH-05")}><ul>{mobileItems.map((m) => <li key={m.copy}>{item(m, "mi")}</li>)}</ul></div>
+      )}
+    </>
+  );
+}
+
+/**
+ * 운영자 헤더(하이파이 3차 D3-03 가): 로고와 "운영자" 표지는 왼쪽, 운영자 화면 메뉴 4개는 가운데.
+ * 모델에 없는 로그아웃은 오른쪽에 둔다(확인 항목 B6-9). 모바일은 메뉴 버튼 안에 메뉴와 로그아웃을 모은다(운영자 화면은 PC만 그렸다, D3-01 가).
+ */
+const OP_NAV = [
+  { copy: "TX-OP-02", href: ROUTES.opReview(), path: "/operator/review" },
+  { copy: "TX-OP-03", href: ROUTES.opDispute(), path: "/operator/dispute" },
+  { copy: "TX-OP-04", href: ROUTES.opReviewReport(), path: "/operator/review-report" },
+  { copy: "TX-OP-05", href: ROUTES.opMessageReport(), path: "/operator/message-report" },
+] as const;
+
+function OperatorHeader({ onLogout }: { onLogout: () => void }) {
+  const path = (usePathname() ?? "").replace(/\/$/, "");
+  const [open, setOpen] = useState(false);
+  const cur = (p: string) => path === p;
+  return (
+    <>
+      <header className="gh" data-section="S1">
+        <div className="gh-in">
+          <Link className="logo" href={ROUTES.opReview()} data-copy="LD-L-01-1">{t("LD-L-01-1")}</Link>
+          <span className="chip optag" data-copy="TX-OP-01">{t("TX-OP-01")}</span>
+          <nav className="gn wb-pc-only" aria-label="운영자 메뉴">
+            {OP_NAV.map((m) => <Link key={m.copy} className={`nl${cur(m.path) ? " is-cur" : ""}`} href={m.href} data-copy={m.copy} aria-current={cur(m.path) ? "page" : undefined}>{t(m.copy)}</Link>)}
+          </nav>
+          <div className="gr">
+            <button type="button" className="nl wb-pc-only" onClick={onLogout} data-copy="TX-GM-07" data-testid="logout">{t("TX-GM-07")}</button>
+            <button type="button" className="nl wb-mo-only" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)} data-copy="TX-GH-05"><Menu className="ic" aria-hidden="true" />{t("TX-GH-05")}</button>
+          </div>
+        </div>
+      </header>
+      {open && (
+        <div className="mfull wb-mo-only" role="menu" aria-label={t("TX-GH-05")}>
+          <ul>
+            {OP_NAV.map((m) => <li key={m.copy}><Link className="mi" href={m.href} data-copy={m.copy} onClick={() => setOpen(false)}>{t(m.copy)}</Link></li>)}
+            <li><button type="button" className="mi" onClick={onLogout} data-copy="TX-GM-07" data-testid="logout-mo">{t("TX-GM-07")}</button></li>
+          </ul>
+        </div>
       )}
     </>
   );

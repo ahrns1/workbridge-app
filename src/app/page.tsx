@@ -1,7 +1,7 @@
 "use client";
 // H-01 HOME. 정본: landing.yaml L-01, L-06, L-11(HP-01~HP-05, O-15)과 하이파이 H-01-a~f.
 // 안내 띠 K-01, K-02는 주소의 notice 값으로 연다(역할 버튼을 누른 사람의 역할이 맞지 않을 때, ctaHref).
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ROUTES, ctaHref } from "@/app/routes";
 import { Band, Btn, Empty, Footer, Header, LandingCard, Screen, Tx, t } from "@/components/ui";
@@ -24,6 +24,15 @@ function Notice() {
 
 export default function Home() {
   const { db, me, ready } = useDb();
+  const router = useRouter();
+  // 운영자는 운영자 HOME(등록 검수 대기 목록)으로 간다(확인 항목 B6-2)
+  // HOME를 열 때 이미 운영자였던 경우만 보낸다(테스트 도구로 운영자 계정에 바꾼 직후 다른 화면으로 가는 이동을 가로채지 않는다)
+  const opChecked = useRef(false);
+  useEffect(() => {
+    if (!ready || opChecked.current) return;
+    opChecked.current = true;
+    if (me?.role === "operator") router.replace(ROUTES.opReview());
+  }, [ready, me, router]);
   const list = db ? homeProjects(db.projects) : [];
   const today = R.today();
   return (

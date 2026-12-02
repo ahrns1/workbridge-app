@@ -66,3 +66,6 @@ fieldset.fld{border:0;padding:0;margin:0;min-width:0}
 /* 알림 날짜가 좁은 폭에서 줄바꿈되지 않게 한다. 선택지 묶음의 제목과 첫 선택지 사이를 띄운다 */
 .nrow .meta { white-space: nowrap; }
 fieldset.fld > legend.lab { margin-bottom: var(--wb-space-8); }
+
+/* 묶음 6: 운영자 화면은 모바일에서 판정 카드를 본문 아래에 쌓는다(PC만 그렸다, D3-01 가). 본문과 카드 사이를 띄운다 */
+@media (max-width: 767px) { .g12 > .op-side { margin-top: var(--wb-space-24); } }

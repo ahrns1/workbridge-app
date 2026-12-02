@@ -56,6 +56,14 @@ export const ROUTES = {
   dispute: (contractId: string) => q("/contracts/dispute/", { id: contractId }),
   /** H-23. 모델에 경로가 없어 계약 단위 경로로 둠(확인 항목 B5-1) */
   reviewWrite: (contractId: string) => q("/contracts/review/", { id: contractId }),
+  /**
+   * 운영자 화면(H-31~H-34). id가 없으면 그 종류의 대기 목록을 보인다(확인 항목 B6-1).
+   * mode는 입력 상태를 먼저 연다: H-31 supplement(보완 요청 사유, H-31-b), reject(반려 사유, H-31-c), H-32 ratio(부분 정산 비율, H-32-b).
+   */
+  opReview: (id?: string, mode?: "supplement" | "reject") => q("/operator/review/", { id, mode }),
+  opDispute: (id?: string, mode?: "ratio") => q("/operator/dispute/", { id, mode }),
+  opReviewReport: (id?: string) => q("/operator/review-report/", { id }),
+  opMessageReport: (id?: string) => q("/operator/message-report/", { id }),
   // 범위 밖(준비 중 안내)
   terms: "/terms/",
   privacy: "/privacy/",
@@ -94,6 +102,8 @@ export function parseNext(raw: string | null | undefined): { cta: Cta } | { proj
 
 /** 로그인 뒤 갈 곳(H-28 "로그인 전에 열려던 화면"). 복귀 의도가 없으면 HOME. */
 export function afterLogin(raw: string | null | undefined, me: Account): string {
+  // 운영자는 운영자 HOME(등록 검수 대기 목록)으로 간다(확인 항목 B6-2)
+  if (me.role === "operator") return ROUTES.opReview();
   const n = parseNext(raw);
   if (!n) return ROUTES.home;
   return "cta" in n ? ctaHref(n.cta, me) : ROUTES.project(n.project);

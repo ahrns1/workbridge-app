@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 import { JUMPS } from "../../src/testkit/jumps";
 import { jump, noHorizontalOverflow } from "./helpers";
 
-// 모바일 폭에서는 메뉴 안에 들어가 보이지 않는 글(landing L-01 mobile, 헤더 내 메뉴)
-const MOBILE_HIDDEN = new Set(["LD-L-01-7", "TX-GH-04"]);
+// 모바일 폭에서는 메뉴 안에 들어가 보이지 않는 글(landing L-01 mobile, 헤더 내 메뉴, 운영자 메뉴 4개는 PC 헤더에만 있고 모바일은 메뉴 버튼 안에 있다)
+const MOBILE_HIDDEN = new Set(["LD-L-01-7", "TX-GH-04", "TX-OP-02", "TX-OP-03", "TX-OP-04", "TX-OP-05"]);
 
 for (const j of JUMPS) {
   test(`그림 상태 ${j.id}`, async ({ page }, info) => {

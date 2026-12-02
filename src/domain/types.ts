@@ -173,6 +173,10 @@ export interface Message {
   body: string;
   createdAt: number;
   reported: boolean;
+  /** 신고한 사람(묶음 6부터 기록한다. 없으면 보낸 사람의 상대 당사자로 본다) */
+  reportedBy?: string;
+  /** 운영자가 신고를 처리 완료로 기록했을 때(H-34). 처리 종류는 문서에 없어 기록만 남긴다 */
+  handled?: { by: string; at: number };
 }
 
 export interface TestMail {

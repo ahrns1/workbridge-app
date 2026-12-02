@@ -8,12 +8,10 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const read = (f) => parse(readFileSync(ROOT + "model-snapshot/" + f, "utf8"));
 const m1 = read("screens.yaml");
 const m2 = read("screens2.yaml");
+const m3 = read("screens3.yaml");
 
-// 이번 판 범위: 묶음 1~4의 24화면과 알림함(H-25). 개발 참고 5절.
-const IN_SCOPE = new Set([
-  ...Array.from({ length: 19 }, (_, i) => `H-${String(i + 1).padStart(2, "0")}`),
-  "H-25", "H-27", "H-28", "H-29", "H-30",
-]);
+// 이번 판 범위: 묶음 1~6의 34화면(H-01~H-34). 묶음 6 이전에는 묶음 1~4의 24화면이었다. 개발 참고 5절.
+const IN_SCOPE = new Set(Array.from({ length: 34 }, (_, i) => `H-${String(i + 1).padStart(2, "0")}`));
 
 // 1. 문구: 모델 어디에 있든 {id: TX-..., s: ...} 형식을 모은다.
 const copy = {};
@@ -30,6 +28,7 @@ function walk(node) {
 }
 walk(m1);
 walk(m2);
+walk(m3);
 if (dup.length) {
   console.error("같은 문구 ID에 다른 글:", dup.join(", "));
   process.exit(1);
@@ -37,12 +36,12 @@ if (dup.length) {
 
 // 2. 미확정 표지
 const pending = {};
-for (const p of [...(m1.pending || []), ...(m2.pending || [])]) pending[p.id] = p.label;
+for (const p of [...(m1.pending || []), ...(m2.pending || []), ...(m3.pending || [])]) pending[p.id] = p.label;
 
 // 3. 화면과 그림 상태
 const screens = [];
 const states = [];
-for (const s of [...m1.screens, ...m2.screens]) {
+for (const s of [...m1.screens, ...m2.screens, ...m3.screens]) {
   if (!IN_SCOPE.has(s.id)) continue;
   screens.push({ id: s.id, name: s.name, viewer: s.viewer ?? "" });
   for (const d of s.drawn || []) {
@@ -60,7 +59,7 @@ const push = (from, a) => {
 };
 // 버튼이 없는 상태는 {none: "이유"}로 적혀 있다(예: H-12 안전 거래). 건너뛴다.
 for (const [st, list] of Object.entries(m1.flow_actions || {})) if (Array.isArray(list)) list.forEach((a) => push(st, a));
-for (const s of m2.screens) {
+for (const s of [...m2.screens, ...m3.screens]) {
   const A = s.actions || [];
   if (Array.isArray(A)) A.forEach((a) => push(s.id, a));
   else for (const [st, list] of Object.entries(A)) list.forEach((a) => push(st, a));

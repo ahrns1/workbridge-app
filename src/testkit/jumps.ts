@@ -4,6 +4,7 @@
 // 묶음 3: 14개(H-04 5, H-05 3, H-16 2, H-17 2, H-18 2). 기록이 하나도 없는 새 계정이 필요한 상태(빈 화면)는 fresh로 새 계정을 만들어 로그인한다.
 // 묶음 4: 23개(H-06 2, H-07 2, H-08 4, H-09 3, H-10 7, H-19 2, H-25 3). 묶음 1~4의 모델 그림 상태 71개를 모두 재현한다.
 // 묶음 5: 15개(H-20 3, H-21 2, H-22 1, H-23 4, H-24 3, H-26 2). 누계 86개.
+// 묶음 6: 9개(H-31 3, H-32 3, H-33 2, H-34 1). 누계 95개 = 모델의 그림 상태 95개를 모두 재현한다.
 
 import { ROUTES } from "@/app/routes";
 import * as E from "@/domain/engine";
@@ -240,4 +241,35 @@ JUMPS.push(
   }, path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-08"] },
   { id: "H-26-a", account: "client1", path: fixed(ROUTES.notificationSettings), expect: ["TX-H26-01", "TX-H26-02", "TX-H26-03", "TX-H26-04", "TX-H26-05"] },
   { id: "H-26-b", account: "client1", path: fixed(ROUTES.notificationSettingsDenied), expect: ["TX-H26-01", "TX-H26-06", "TX-H26-03"] },
+);
+
+// ---------- 묶음 6 ----------
+
+const P2 = TEST_ACCOUNTS.partner2.id;
+const REVIEWING = "고객 문의 챗봇 기획"; // 검수 중(예시 데이터)
+const CUT_MUTUAL = RUN; // 진행 중 계약. 분쟁을 접수한 뒤 양측이 합의해 취소한다(H-32-c)
+const reviewing = (db: Db) => db.projects.find((p) => p.title === REVIEWING)!.id;
+const msgLast = (db: Db) => db.messages.at(-1)!.id;
+
+JUMPS.push(
+  { id: "H-31-a", account: "operator", path: (db) => ROUTES.opReview(reviewing(db)), expect: ["TX-OP-01", "TX-OP-02", "TX-OP-03", "TX-OP-04", "TX-OP-05", "TX-H31-01", "TX-H31-02", "TX-H31-03", "TX-H31-04", "TX-H31-05", "TX-H31-06", "TX-H31-07", "TX-H31-08", "TX-H31-09", "TX-H31-10", "TX-H31-11"] },
+  { id: "H-31-b", account: "operator", path: (db) => ROUTES.opReview(reviewing(db), "supplement"), expect: ["TX-H31-01", "TX-H31-12", "TX-H31-14", "TX-H31-16", "TX-H31-18"] },
+  { id: "H-31-c", account: "operator", path: (db) => ROUTES.opReview(reviewing(db), "reject"), expect: ["TX-H31-01", "TX-H31-13", "TX-H31-14", "TX-H31-15", "TX-H31-17", "TX-H31-18"] },
+  { id: "H-32-a", account: "operator", path: (db) => ROUTES.opDispute(contractOf(db, DISPUTE).id), expect: ["TX-H32-01", "TX-H21-03", "TX-H32-02", "TX-H32-03", "TX-H32-04", "TX-H21-04", "TX-H32-05", "TX-H32-19", "TX-H32-06", "TX-H32-07", "TX-H21-08", "TX-H32-08", "TX-H32-09", "TX-H32-10", "TX-H32-11"] },
+  { id: "H-32-b", account: "operator", path: (db) => ROUTES.opDispute(contractOf(db, DISPUTE).id, "ratio"), expect: ["TX-H32-01", "TX-H32-12", "TX-H32-13", "TX-H32-14", "TX-H32-15"] },
+  // 합의 취소로 끝남: 분쟁을 접수한 계약을 양측이 합의해 취소한다(운영자가 정하기 전, C-04)
+  { id: "H-32-c", account: "operator", prepare: (db, now) => {
+    const id = contractOf(db, CUT_MUTUAL).id;
+    E.fileDispute(db, C1, id, now);
+    E.requestMutualCancel(db, P1, id, now);
+    E.respondMutualCancel(db, C1, id, true, now);
+  }, path: (db) => ROUTES.opDispute(contractOf(db, CUT_MUTUAL).id), expect: ["TX-H32-01", "TX-H21-12", "TX-H32-06", "TX-H32-17", "TX-H32-18"] },
+  // 신고된 리뷰: 예시 데이터의 완료 계약에서 파트너 P2가 받은 리뷰를 신고한다
+  { id: "H-33-a", account: "operator", prepare: (db) => { E.reportReview(db, P2, reviewOf(db, C1, DONE).id); }, path: (db) => ROUTES.opReviewReport(reviewOf(db, C1, DONE).id), expect: ["TX-H33-01", "TX-H33-02", "TX-H33-03", "TX-H33-04"] },
+  { id: "H-33-b", account: "operator", prepare: (db) => { E.reportReview(db, P2, reviewOf(db, C1, DONE).id); E.moderateReview(db, OP, reviewOf(db, C1, DONE).id, "위반"); }, path: (db) => ROUTES.opReviewReport(reviewOf(db, C1, DONE).id), expect: ["TX-H33-01", "TX-H24-08", "TX-H33-05", "TX-H32-18"] },
+  // 신고된 메시지: 직거래 경고가 붙은 메시지를 클라이언트가 신고한다
+  { id: "H-34-a", account: "operator", prepare: (db, now) => {
+    const m = E.sendMessage(db, P3, `contract:${contractOf(db, DISPUTE).id}`, "카카오톡으로 연락 주세요. 010-1234-5678", now);
+    E.reportMessage(db, C1, m);
+  }, path: (db) => ROUTES.opMessageReport(msgLast(db)), expect: ["TX-H34-01", "TX-H34-02", "TX-H34-03", "TX-H34-04", "TX-H34-05", "TX-H34-06"] },
 );

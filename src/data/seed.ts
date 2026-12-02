@@ -100,15 +100,18 @@ export function buildSeed(now: number, set: SeedSet = "기본"): Db {
   const k1 = open(C1.id, project("포트폴리오 사이트 리뉴얼", "웹 개발", {}, now), t(12));
   const k1a = apply(P1.id, k1, 1_200_000, t(10));
   apply(P3.id, k1, 1_300_000, t(10));
-  E.selectApplicant(db, C1.id, k1a, t(1));
+  const k1c = E.selectApplicant(db, C1.id, k1a, t(1));
+  E.editContract(db, C1.id, k1c, { dueDate: ymd(now + 28 * DAY) }, t(1));
   const k2 = open(C1.id, project("앱 아이콘 세트 제작", "디자인", {}, now), t(12));
   const k2a = apply(P2.id, k2, 800_000, t(10));
   const k2c = E.selectApplicant(db, C1.id, k2a, t(2));
+  E.editContract(db, C1.id, k2c, { dueDate: ymd(now + 28 * DAY) }, t(2));
   E.confirmContract(db, C1.id, k2c, t(1));
   const k3 = open(C1.id, project("회원 관리 기능 추가 개발", "웹 개발", {}, now), t(14));
   const k3a = apply(P3.id, k3, 2_500_000, t(12));
   apply(P1.id, k3, 2_700_000, t(12));
   const k3c = E.selectApplicant(db, C1.id, k3a, t(3));
+  E.editContract(db, C1.id, k3c, { dueDate: ymd(now + 28 * DAY) }, t(3));
   E.confirmContract(db, C1.id, k3c, t(2));
   E.signContract(db, C1.id, k3c, t(2));
   E.signContract(db, P3.id, k3c, t(1));
@@ -118,6 +121,8 @@ export function buildSeed(now: number, set: SeedSet = "기본"): Db {
     const p = open(C1.id, project(title, cat, {}, now), t(start + 10));
     const a = apply(partner, p, amount, t(start + 8));
     const c = E.selectApplicant(db, C1.id, a, t(start + 5));
+    // 작업 마감일: 시작 4주 뒤(계약서에서 클라이언트가 정하는 값). 진행 화면과 계약서가 하이파이 그림처럼 날짜를 보인다
+    E.editContract(db, C1.id, c, { dueDate: ymd(t(start) + 28 * DAY) }, t(start + 5));
     E.confirmContract(db, C1.id, c, t(start + 4));
     E.signContract(db, C1.id, c, t(start + 4));
     E.signContract(db, partner, c, t(start + 3));

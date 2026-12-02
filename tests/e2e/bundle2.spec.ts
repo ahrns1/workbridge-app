@@ -144,6 +144,9 @@ test("허용 목록 밖의 복귀 의도는 버리고 HOME, 로그인한 사람�
 
 test("비회원이 상세에서 지원하기를 누르고 로그인하면 그 상세로 돌아온다(H-03-e, HD-06 A)", async ({ page }) => {
   await jump(page, "H-03-e");
+  // 바로가기는 누른 뒤 화면 이동이 끝나기 전에 돌아온다. 이동이 끝난 주소를 조건으로 기다린 뒤에 돌아올 주소를 잡는다
+  // (2026-12-02 묶음 5 실행에서 PC 병렬 실행 중 홈 주소("/")를 잡아 한 번 실패했다. 앱 결함이 아니라 시험의 기다림 부족이었다)
+  await expect(page).toHaveURL(/\/projects\/view\/\?id=p-/);
   const detail = page.url();
   await page.locator('[data-testid="act-지원하기"]:visible').first().click();
   await expect(page).toHaveURL(/\/login-required\/\?next=p-/);

@@ -4,7 +4,7 @@
 
 import { TEST_VALUES } from "./testValues";
 import {
-  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Review, type Role, type TestMail,
+  type Account, type Application, type CancelType, type Contract, type Db, type Message, type Project, type Review, type Role, type TestMail,
   DomainError,
 } from "./types";
 
@@ -202,6 +202,8 @@ export function reviewProject(db: Db, actorId: string, projectId: string, decisi
   requireRole(db, actorId, "operator");
   const p = getProject(db, projectId);
   requireState(p.status, ["검수 중"] as const, "프로젝트");
+  // 보완 요청과 반려는 사유를 알린다(02 예외 4~5행). 사유가 비면 판정하지 않는다(H-31 입력 오류 TX-H31-19).
+  if (decision !== "통과" && !note.trim()) throw new DomainError("INVALID", "입력 오류: note");
   p.updatedAt = now;
   if (decision === "통과") {
     p.status = "모집 중";
@@ -569,14 +571,34 @@ export function reportMessage(db: Db, actorId: string, messageId: string) {
   if (!threadParties(db, m.thread).includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
   if (m.senderId === actorId) throw new DomainError("INVALID", "자기 메시지는 신고할 수 없음");
   m.reported = true;
+  m.reportedBy = actorId;
+  delete m.handled;
 }
 
 /** 대화방 위쪽 "신고"(TX-H19-01): 상대가 보낸 메시지를 모두 신고로 남기고 건수를 돌려준다. 0이면 신고할 메시지가 없다. */
 export function reportThread(db: Db, actorId: string, thread: string): number {
   if (!threadParties(db, thread).includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
   const theirs = db.messages.filter((m) => m.thread === thread && m.senderId !== actorId);
-  for (const m of theirs) m.reported = true;
+  for (const m of theirs) { m.reported = true; m.reportedBy = actorId; delete m.handled; }
   return theirs.length;
+}
+
+/**
+ * 운영자의 메시지 신고 처리(H-34 "처리 결과 기록", 00 6절 120행). 처리 종류(경고, 가림 등)는 문서에 없어
+ * 미확정 표지로 두므로 처리 완료 기록만 남긴다. 메시지와 알림은 바꾸지 않는다(04 이벤트 표에 메시지 신고 결과 알림이 없다).
+ */
+export function handleMessageReport(db: Db, actorId: string, messageId: string, now: number) {
+  requireRole(db, actorId, "operator");
+  const m = must(db.messages.find((x) => x.id === messageId), "메시지");
+  if (!m.reported) throw new DomainError("BAD_STATE", "신고된 메시지가 아님");
+  m.reported = false;
+  m.handled = { by: actorId, at: now };
+}
+
+/** 신고한 사람의 ID(기록이 없으면 보낸 사람의 상대 당사자) */
+export function reporterOf(db: Db, m: Message): string | null {
+  if (m.reportedBy) return m.reportedBy;
+  try { return threadParties(db, m.thread).find((p) => p !== m.senderId) ?? null; } catch { return null; }
 }
 
 /** 알림 읽음(04 단계 4행): 그 사용자의 알림만 바꾼다. 이미 읽은 알림은 시각을 바꾸지 않는다. */
