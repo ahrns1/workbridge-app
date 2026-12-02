@@ -40,9 +40,19 @@ test("검색어로 찾고 카드를 누르면 상세가 열린다(H-02-a 5번, 7
   await expect(page.getByTestId("project-title")).toHaveText("예약 관리 대시보드 개발");
 });
 
-test("클라이언트가 모집 마감을 누르면 상태가 바뀐다(H-03-a 8번)", async ({ page }, info) => {
+test("클라이언트가 모집 마감을 누르면 확인 상자 뒤 상태가 바뀐다(H-03-a 8번, B1-4)", async ({ page }, info) => {
   await jump(page, "H-03-a");
   await page.locator('[data-testid="act-모집 마감"]:visible').click();
+  // 확인 상자(CP-10): 돌아가기를 누르면 아무것도 바뀌지 않는다
+  await expect(page.getByTestId("confirm-box")).toBeVisible();
+  await expect(page.locator('.badge[data-status="모집 중"]')).toBeVisible();
+  await page.getByTestId("confirm-back").click();
+  await expect(page.getByTestId("confirm-box")).toHaveCount(0);
+  await expect(page.locator('.badge[data-status="모집 중"]')).toBeVisible();
+  await page.locator('[data-testid="act-모집 마감"]:visible').click();
+  await expect(page.getByTestId("confirm-ok")).toHaveText("모집 마감 확정");
+  await page.getByTestId("confirm-ok").click();
+  await expect(page.getByTestId("confirm-box")).toHaveCount(0);
   await expect(page.locator('.badge[data-status="모집 마감"]')).toBeVisible();
   // 모집 마감 상태의 버튼: 지원자 목록, 프로젝트 취소(00 6절)
   await expect(page.locator(copy("TX-H03-23")).first()).toBeVisible();
@@ -136,6 +146,38 @@ test("다른 탭이 먼저 상태를 바꿨으면 오류 문구와 다시 불러
     localStorage.setItem("wb:data", JSON.stringify(db));
   });
   await page.locator('[data-testid="act-모집 마감"]:visible').click();
+  await page.getByTestId("confirm-ok").click();
   await expect(page.getByTestId("detail-error")).toBeVisible();
   await expect(page.locator('[data-copy="TX-CM-01"]:visible')).toBeVisible();
+});
+
+test("결제 전 계약 취소는 확인 상자(TX-H09-15) 뒤 실행되고 프로젝트는 모집 마감으로 돌아간다(H-03-b, B1-4)", async ({ page }) => {
+  await jump(page, "H-03-b");
+  await page.locator('[data-testid="act-계약 취소"]:visible').click();
+  await page.getByTestId("confirm-back").click();
+  await expect(page.getByTestId("confirm-box")).toHaveCount(0);
+  await expect(page.locator('.badge[data-status="계약 중"]')).toBeVisible();
+  await page.locator('[data-testid="act-계약 취소"]:visible').click();
+  const box = page.getByTestId("confirm-box");
+  await expect(box.locator('[data-copy="TX-H09-15"]')).toBeVisible();
+  await expect(page.getByTestId("confirm-ok")).toHaveAttribute("data-copy", "TX-H09-16");
+  await expect(page.getByTestId("confirm-ok")).toHaveClass(/\bd\b/);
+  await page.getByTestId("confirm-ok").click();
+  await expect(page.locator('.badge[data-status="모집 마감"]')).toBeVisible();
+});
+
+test("프로젝트 취소는 위험 확인 상자 뒤 실행된다(H-03-a, B1-4)", async ({ page }) => {
+  await jump(page, "H-03-a");
+  // 열린 상자에서 다른 위험 버튼을 누르면 상자 내용이 바뀐다
+  await page.locator('[data-testid="act-모집 마감"]:visible').click();
+  await page.locator('[data-testid="act-프로젝트 취소"]:visible').click();
+  await expect(page.getByTestId("confirm-ok")).toHaveText("프로젝트 취소 확정");
+  // Esc로 닫으면 아무것도 바뀌지 않는다
+  await page.getByTestId("confirm-box").press("Escape");
+  await expect(page.getByTestId("confirm-box")).toHaveCount(0);
+  await expect(page.locator('.badge[data-status="모집 중"]')).toBeVisible();
+  await page.locator('[data-testid="act-프로젝트 취소"]:visible').click();
+  await expect(page.locator('.badge[data-status="모집 중"]')).toBeVisible();
+  await page.getByTestId("confirm-ok").click();
+  await expect(page.locator('.badge[data-status="프로젝트 취소"]')).toBeVisible();
 });

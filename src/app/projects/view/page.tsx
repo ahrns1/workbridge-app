@@ -4,9 +4,9 @@
 // PC는 오른쪽 따라오는 카드, 모바일은 화면 아래 고정 띠에 앞 버튼 두 개와 본문 끝(S5-행동)에 나머지 버튼.
 import { Info, TriangleAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { ROUTES } from "@/app/routes";
-import { Badge, Band, Blocked, Btn, Header, ProjectCard, Screen, Tx, t, type BtnKind } from "@/components/ui";
+import { Badge, Band, Blocked, Btn, Confirm, Header, ProjectCard, Screen, Tx, t, type BtnKind } from "@/components/ui";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { budgetValue, fill, isPublic, maskName, sameCategoryOpen, ymd } from "@/domain/display";
@@ -22,6 +22,19 @@ const COPY_OF: Record<DetailAction, string> = {
   "지원서 이어 쓰기": "TX-H03-29", "내 지원서 보기": "TX-H03-30", "지원하기": "TX-H03-13", "관심 프로젝트로 저장": "TX-H03-14",
 };
 
+/**
+ * 확인 상자(CP-10)를 거치는 버튼(사용자 확인 B1-4 가, 2026-12-02 "권장안대로 해").
+ * 계약 취소는 결제 전 취소라서 H-09 문구(TX-H09-15~17)를 쓴다.
+ * 모집 마감과 프로젝트 취소는 모델에 확인 문구가 없어 이번 판 전용 글을 쓴다(질문은 TX-H08-39 형식, 버튼은 "... 확정").
+ */
+type Ask = "모집 마감" | "프로젝트 취소" | "계약 취소";
+const ASK: Record<Ask, { q: string; qCopy?: string; ok: string; okCopy?: string; danger: boolean }> = {
+  "모집 마감": { q: "모집을 마감합니까? 마감하면 새 지원을 받지 않고 다시 열 수 없습니다. 지원자가 없으면 프로젝트는 무지원 종료됩니다.", ok: "모집 마감 확정", danger: false },
+  "프로젝트 취소": { q: "프로젝트를 취소합니까? 취소하면 되돌릴 수 없습니다. 지원자가 있으면 취소를 알리고, 결제 전 계약이 있으면 함께 취소합니다.", ok: "프로젝트 취소 확정", danger: true },
+  "계약 취소": { q: "", qCopy: "TX-H09-15", ok: "", okCopy: "TX-H09-16", danger: true },
+};
+const isAsk = (a: DetailAction): a is Ask => a in ASK;
+
 /** 그 프로젝트의 지금 계약(취소되지 않은 것) */
 const liveContract = (db: Db, projectId: string): Contract | null =>
   db.contracts.filter((c) => c.projectId === projectId && c.status !== "계약 취소").sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
@@ -33,6 +46,13 @@ function Detail() {
   const [band, setBand] = useState(false); // 다른 클라이언트가 지원하기를 누름(TX-H03-36)
   // 서버 오류 상태(screens.yaml H-03): TX-CM-04와 TX-CM-01 버튼. 이번 판은 저장 실패나 상태 충돌이 이 자리에 온다.
   const [failed, setFailed] = useState<null | ((x: Db, now: number) => unknown)>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const askRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ask) return;
+    askRef.current?.scrollIntoView?.({ block: "center" });
+    askRef.current?.focus();
+  }, [ask]);
   if (!ready || !db) return <main className="wrap pg" />;
 
   const p = db.projects.find((x) => x.id === id);
@@ -52,7 +72,16 @@ function Detail() {
     setFailed(null);
     try { R.mutate(cmd); } catch { setFailed(() => cmd); }
   };
+  const confirmed = (a: Ask) => {
+    setAsk(null);
+    if (!me) return;
+    if (a === "모집 마감") run((x, now) => E.closeRecruit(x, p.id, now, me.id));
+    else if (a === "프로젝트 취소") run((x, now) => E.cancelProject(x, me.id, p.id, now));
+    else if (contract) run((x, now) => E.cancelContractBeforePayment(x, me.id, contract.id, now));
+    else setFailed(() => () => { throw new Error("계약 없음"); });
+  };
   const onAction = (a: DetailAction) => {
+    if (isAsk(a)) { setFailed(null); return setAsk(a); }
     const login = () => router.push(ROUTES.loginRequired(p.id)); // 복귀 의도는 프로젝트 ID 하나(O-07, HD-06 A)
     switch (a) {
       case "지원하기":
@@ -70,14 +99,13 @@ function Detail() {
       case "계약서 보기": return contract && router.push(ROUTES.contract(contract.id));
       case "결제하기": return contract && router.push(ROUTES.pay(contract.id));
       case "프로젝트 진행 화면": return contract && router.push(ROUTES.progress(contract.id));
-      case "모집 마감": return me && run((x, now) => E.closeRecruit(x, p.id, now, me.id));
-      case "프로젝트 취소": return me && run((x, now) => E.cancelProject(x, me.id, p.id, now));
-      case "계약 취소": return me && contract && run((x, now) => E.cancelContractBeforePayment(x, me.id, contract.id, now));
     }
   };
   const btn = ({ action: a, kind }: { action: DetailAction; kind: BtnKind }, wide = true) =>
     <Btn key={a} kind={kind} copy={COPY_OF[a]} wide={wide} onClick={() => onAction(a)} testId={`act-${a}`} />;
   const arranged = arrangeActions(actions);
+  // 상자가 열린 채 계정이나 상태가 바뀌어 그 버튼이 사라지면 상자를 보이지 않는다
+  const open = ask && actions.includes(ask) ? ask : null;
 
   const payNote = viewer.kind === "owner" && p.status === "계약 중" && contract?.status === "결제 대기";
   const ended = viewer.kind === "partner" && notice === "모집이 끝났습니다";
@@ -101,6 +129,18 @@ function Detail() {
           )}
           <div className="g12">
             <div className="s8 stack">
+              {/* 확인 상자: 하이파이 H-14 계정 연결 질문 형식(본문 단 안, 두 버튼 wide, 거절은 보조 버튼) */}
+              {open && (
+                <div ref={askRef} tabIndex={-1} data-testid="confirm-box" onKeyDown={(e) => { if (e.key === "Escape") setAsk(null); }}>
+                  <Confirm
+                    label={open}
+                    title={ASK[open].qCopy ? <Tx id={ASK[open].qCopy!} /> : ASK[open].q}
+                  >
+                    <Btn kind={ASK[open].danger ? "d" : "p"} copy={ASK[open].okCopy} wide onClick={() => confirmed(open)} testId="confirm-ok">{ASK[open].okCopy ? undefined : ASK[open].ok}</Btn>
+                    <Btn kind="s" copy="TX-H09-17" wide onClick={() => setAsk(null)} testId="confirm-back" />
+                  </Confirm>
+                </div>
+              )}
               <section className="sec" data-section="S2">
                 <div className="badges">
                   <Badge status={p.status} />
