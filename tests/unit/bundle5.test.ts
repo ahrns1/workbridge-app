@@ -52,9 +52,9 @@ const ROWS: Row[] = [
   { name: "분쟁: 운영자가 재개를 결정한다", setup: disputed, act: (db, c) => E.resolveDispute(db, OP, c, { kind: "재개" }, NOW), contract: "진행 중", project: "진행 중", notify: BOTH("N-27") },
   { name: "분쟁: 운영자가 부분 정산을 결정한다(C-05)", setup: disputed, act: (db, c) => E.resolveDispute(db, OP, c, { kind: "부분 정산", ratio: 60 }, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-05", notify: [...BOTH("N-27"), ...BOTH("N-28"), ...BOTH("N-29")] },
   { name: "분쟁: 운영자가 전액 환불을 결정한다(C-06)", setup: disputed, act: (db, c) => E.resolveDispute(db, OP, c, { kind: "전액 환불" }, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-06", notify: [...BOTH("N-27"), ...BOTH("N-28"), ...BOTH("N-29")] },
-  { name: "진행 중: 양측이 합의해 취소한다(C-04)", setup: (db, c) => E.requestMutualCancel(db, C1, c, NOW), act: (db, c) => E.respondMutualCancel(db, P1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
-  { name: "완료 승인 대기: 양측이 합의해 취소한다(C-04)", setup: (db, c) => { waiting(db, c); E.requestMutualCancel(db, P1, c, NOW); }, act: (db, c) => E.respondMutualCancel(db, C1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
-  { name: "분쟁: 양측이 합의해 취소한다(C-04)", setup: (db, c) => { disputed(db, c); E.requestMutualCancel(db, C1, c, NOW); }, act: (db, c) => E.respondMutualCancel(db, P1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
+  { name: "진행 중: 양측이 합의해 취소한다(C-04)", setup: (db, c) => E.requestMutualCancel(db, C1, c, 60, NOW), act: (db, c) => E.respondMutualCancel(db, P1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
+  { name: "완료 승인 대기: 양측이 합의해 취소한다(C-04)", setup: (db, c) => { waiting(db, c); E.requestMutualCancel(db, P1, c, 60, NOW); }, act: (db, c) => E.respondMutualCancel(db, C1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
+  { name: "분쟁: 양측이 합의해 취소한다(C-04)", setup: (db, c) => { disputed(db, c); E.requestMutualCancel(db, C1, c, 60, NOW); }, act: (db, c) => E.respondMutualCancel(db, P1, c, true, NOW), contract: "계약 취소", project: "프로젝트 취소", cancelType: "C-04", notify: [...BOTH("N-28"), ...BOTH("N-29")] },
 ];
 
 describe("05 계약 상태 전이 표 묶음 5 행(표 구동): 다음 상태와 알림 ID", () => {
@@ -76,7 +76,7 @@ describe("05 계약 상태 전이 표 묶음 5 행(표 구동): 다음 상태와
 
   it("합의 취소를 거절하면 요청만 지우고 상태와 알림은 그대로다", () => {
     const { db, c } = running();
-    E.requestMutualCancel(db, C1, c, NOW);
+    E.requestMutualCancel(db, C1, c, 60, NOW);
     const n = db.notifications.length;
     E.respondMutualCancel(db, P1, c, false, NOW);
     expect(E.getContract(db, c).status).toBe("진행 중");
@@ -134,12 +134,12 @@ describe("05 계약 상태 전이 표 묶음 5 행(표 구동): 다음 상태와
   it("합의 취소: 요청한 사람은 답할 수 없고, 상대 요청이 있으면 다시 요청할 수 없다", () => {
     const { db, c } = running();
     expect(() => E.respondMutualCancel(db, P1, c, true, NOW)).toThrow(/요청 없음/);
-    E.requestMutualCancel(db, C1, c, NOW);
-    E.requestMutualCancel(db, C1, c, NOW); // 같은 사람의 두 번째 요청은 아무것도 바꾸지 않는다
+    E.requestMutualCancel(db, C1, c, 60, NOW);
+    E.requestMutualCancel(db, C1, c, 60, NOW); // 같은 사람의 두 번째 요청은 아무것도 바꾸지 않는다
     expect(E.getContract(db, c).history.filter((h) => h.event === "합의 취소 요청")).toHaveLength(1);
     expect(() => E.respondMutualCancel(db, C1, c, true, NOW)).toThrow(/요청한 사람/);
-    expect(() => E.requestMutualCancel(db, P1, c, NOW)).toThrow(/상대의 합의/);
-    expect(() => E.requestMutualCancel(db, P3, c, NOW)).toThrow(/당사자/);
+    expect(() => E.requestMutualCancel(db, P1, c, 60, NOW)).toThrow(/상대의 합의/);
+    expect(() => E.requestMutualCancel(db, P3, c, 60, NOW)).toThrow(/당사자/);
   });
 
   it("같은 완료 승인 요청을 두 번 보내도 정산은 한 번이다(R-05)", () => {
@@ -158,13 +158,14 @@ describe("정산(05 단계 11행)", () => {
     const s = db.settlements.find((x) => x.contractId === c)!;
     expect([s.kind, s.partnerId, s.amount, s.fee, s.payout]).toEqual(["완료", P1, 1000, 0, 1000]);
   });
-  it("부분 정산(C-05): 운영자가 정한 비율만큼 지급, 전액 환불(C-06)은 정산 없음, 합의 취소(C-04)는 비율이 없어 정산 없음", () => {
+  it("부분 정산(C-05): 운영자가 정한 비율만큼 지급, 전액 환불(C-06)은 정산 없음, 비율 없는 옛 합의 취소 요청은 정산 없음", () => {
     const a = running(); disputed(a.db, a.c); E.resolveDispute(a.db, OP, a.c, { kind: "부분 정산", ratio: 60 }, NOW);
     const s = a.db.settlements.find((x) => x.contractId === a.c)!;
     expect([s.kind, s.amount, s.payout]).toEqual(["C-05", 1000, 600]);
     const b = running(); disputed(b.db, b.c); E.resolveDispute(b.db, OP, b.c, { kind: "전액 환불" }, NOW);
     expect(b.db.settlements).toHaveLength(a.db.settlements.length - 1);
-    const d = running(); E.requestMutualCancel(d.db, C1, d.c, NOW); E.respondMutualCancel(d.db, P1, d.c, true, NOW);
+    // 합의 취소(C-04)는 이제 요청한 비율로 정산한다(아래 "합의 취소 정산" 시험). 옛 요청(ratio 없음)만 정산 없이 취소한다.
+    const d = running(); E.requestMutualCancel(d.db, C1, d.c, 60, NOW); delete E.getContract(d.db, d.c).mutualCancel!.ratio; E.respondMutualCancel(d.db, P1, d.c, true, NOW);
     expect(d.db.settlements.some((x) => x.contractId === d.c)).toBe(false);
   });
 });
@@ -174,7 +175,7 @@ describe("정산(05 단계 11행)", () => {
 /** 계약 하나를 6행의 상태로 만든다 */
 const SETUPS: [string, (db: Db, c: string) => void, string][] = [
   ["완료", (db, c) => { waiting(db, c); E.approveCompletion(db, C1, c, NOW); }, "write"],
-  ["계약 취소 C-04", (db, c) => { E.requestMutualCancel(db, C1, c, NOW); E.respondMutualCancel(db, P1, c, true, NOW); }, "write"],
+  ["계약 취소 C-04", (db, c) => { E.requestMutualCancel(db, C1, c, 60, NOW); E.respondMutualCancel(db, P1, c, true, NOW); }, "write"],
   ["계약 취소 C-05", (db, c) => { disputed(db, c); E.resolveDispute(db, OP, c, { kind: "부분 정산", ratio: 50 }, NOW); }, "write"],
   ["계약 취소 C-06", (db, c) => { disputed(db, c); E.resolveDispute(db, OP, c, { kind: "전액 환불" }, NOW); }, "write"],
   ["분쟁", (db, c) => disputed(db, c), "TX-H23-19"],
@@ -368,5 +369,65 @@ describe("예시 데이터(엔진 명령으로 만든 묶음 5 상태)", () => {
     expect(db.reviews.every((r) => r.publishedAt !== null)).toBe(true);
     expect(db.reviews.some((r) => r.reply)).toBe(true);
     expect(E.ratingOf(db, T.partner2.id)).toEqual({ avg: 5, count: 1 });
+  });
+});
+
+// ---------- 검수 반영: C-04 합의 비율 정산, 분쟁 재개 복귀 상태 ----------
+
+describe("합의 취소(C-04) 정산: 요청한 비율대로", () => {
+  it.each([[0, 0], [60, 600], [100, 1000]])("비율 %i: 정산 기록 지급액 %i", (ratio, payout) => {
+    const { db, c } = running();
+    E.requestMutualCancel(db, C1, c, ratio, NOW);
+    const n = db.notifications.length;
+    E.respondMutualCancel(db, P1, c, true, NOW);
+    const s = db.settlements.filter((x) => x.contractId === c);
+    if (ratio === 0) expect(s).toHaveLength(0);
+    else expect(s.map((x) => [x.kind, x.partnerId, x.amount, x.payout])).toEqual([["C-04", P1, 1000, payout]]);
+    expect(E.getContract(db, c).cancelType).toBe("C-04");
+    expect(events(db, n)).toEqual([...BOTH("N-28"), ...BOTH("N-29")].sort());
+  });
+  it("비율이 정수 0~100이 아니면 거부하고 요청을 남기지 않는다", () => {
+    const { db, c } = running();
+    for (const bad of [-1, 101, 50.5, NaN]) expect(() => E.requestMutualCancel(db, C1, c, bad, NOW)).toThrow(/ratio/);
+    expect(E.getContract(db, c).mutualCancel ?? null).toBeNull();
+  });
+  it("거절하면 정산이 없고 요청이 지워진다", () => {
+    const { db, c } = running();
+    E.requestMutualCancel(db, P1, c, 60, NOW); E.respondMutualCancel(db, C1, c, false, NOW);
+    expect(db.settlements.some((x) => x.contractId === c)).toBe(false);
+  });
+});
+
+describe("분쟁 재개: 접수 때 상태로 돌아간다", () => {
+  it("진행 중에서 접수하면 진행 중으로 돌아간다", () => {
+    const { db, c } = running();
+    disputed(db, c); E.resolveDispute(db, OP, c, { kind: "재개" }, NOW);
+    expect(E.getContract(db, c).status).toBe("진행 중");
+  });
+  it("완료 승인 대기에서 접수하면 완료 승인 대기로 돌아가고 확인 기한은 재개 시각부터 센다", () => {
+    const { db, c } = running();
+    waiting(db, c); disputed(db, c);
+    const resumeAt = NOW + 3 * DAY;
+    E.resolveDispute(db, OP, c, { kind: "재개" }, resumeAt);
+    expect(E.getContract(db, c).status).toBe("완료 승인 대기");
+    expect(E.submittedAtOf(E.getContract(db, c))).toBe(resumeAt);
+    // 제출 시각 기준 기한(제출 +7일)이 지나도 재개 시각 기준 기한 전이면 자동 승인하지 않는다
+    expect(E.applyDeadlines(db, NOW + TEST_VALUES.confirmDeadlineMs + 1)).toBe(false);
+    expect(E.getContract(db, c).status).toBe("완료 승인 대기");
+    E.applyDeadlines(db, resumeAt + TEST_VALUES.confirmDeadlineMs + 1);
+    expect(E.getContract(db, c).status).toBe("완료");
+    expect(E.getContract(db, c).autoApproved).toBe(true);
+  });
+  it("재개하면 대기 중인 합의 취소 요청을 지운다", () => {
+    const { db, c } = running();
+    disputed(db, c); E.requestMutualCancel(db, C1, c, 40, NOW);
+    E.resolveDispute(db, OP, c, { kind: "재개" }, NOW);
+    expect(E.getContract(db, c).mutualCancel).toBeNull();
+  });
+  it("재개 뒤 다시 제출하면 새 제출 시각부터 센다", () => {
+    const { db, c } = running();
+    waiting(db, c); disputed(db, c); E.resolveDispute(db, OP, c, { kind: "재개" }, NOW + DAY);
+    E.requestRevision(db, C1, c, NOW + 2 * DAY); E.submitDeliverable(db, P1, c, NOTE, NOW + 5 * DAY);
+    expect(E.submittedAtOf(E.getContract(db, c))).toBe(NOW + 5 * DAY);
   });
 });

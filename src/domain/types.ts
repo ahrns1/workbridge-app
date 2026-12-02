@@ -106,8 +106,10 @@ export interface Contract {
   autoApproved?: boolean;
   /** 분쟁 기록(H-21). result는 운영자 조정 결과 또는 합의 취소 */
   dispute?: { by: string; at: number; from: "진행 중" | "완료 승인 대기"; result?: { kind: "재개" | "부분 정산" | "전액 환불" | "합의 취소"; at: number; ratio?: number } };
-  /** 합의 취소(C-04) 요청. 상대가 동의하면 계약 취소 */
-  mutualCancel?: { by: string; at: number } | null;
+  /** 합의 취소(C-04) 요청. ratio는 파트너 몫 비율(0~100). 상대가 동의하면 그 비율로 정산하고 계약 취소. ratio가 없는 옛 요청은 정산 없이 취소 */
+  mutualCancel?: { by: string; at: number; ratio?: number } | null;
+  /** 분쟁 재개로 완료 승인 대기로 돌아온 시각. 확인 기한은 이 시각부터 다시 센다(결과물 제출 시각보다 늦을 때) */
+  confirmFromAt?: number;
   /** 계약이 완료 또는 계약 취소(C-04, C-05, C-06)가 된 시각. 리뷰 기한은 이때부터 센다(06 참고, 00 R-08) */
   endedAt?: number | null;
 }
@@ -130,7 +132,7 @@ export interface Settlement {
   fee: number;
   /** 파트너에게 지급하는 금액(수수료를 뺀 값) */
   payout: number;
-  kind: "완료" | "C-05";
+  kind: "완료" | "C-04" | "C-05";
   at: number;
 }
 

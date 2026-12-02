@@ -731,7 +731,11 @@ export function linkSocial(db: Db, email: string) {
 // ---------- 결과물, 완료 승인, 정산(05 단계 9~11행) ----------
 
 /** 마지막 결과물 제출 시각. 확인 기한은 이때부터 센다. */
-export const submittedAtOf = (c: Contract): number | undefined => c.deliverables?.at(-1)?.at ?? [...c.history].reverse().find((h) => h.event === "결과물 제출")?.at;
+export const submittedAtOf = (c: Contract): number | undefined => {
+  const at = c.deliverables?.at(-1)?.at ?? [...c.history].reverse().find((h) => h.event === "결과물 제출")?.at;
+  // 분쟁 재개로 돌아온 계약은 재개 시각부터 확인 기한을 다시 센다
+  return c.confirmFromAt !== undefined ? Math.max(at ?? 0, c.confirmFromAt) : at;
+};
 
 export interface DeliverableInput { note: string; fileNames: string[] }
 
@@ -772,7 +776,7 @@ function endContract(db: Db, c: Contract, now: number) {
 }
 
 /** 정산 기록을 남긴다. 수수료는 시험용 값(0%)이다. ratio는 부분 정산 때 파트너 몫의 퍼센트다. */
-function settle(db: Db, c: Contract, kind: "완료" | "C-05", now: number, ratio = 100) {
+function settle(db: Db, c: Contract, kind: "완료" | "C-04" | "C-05", now: number, ratio = 100) {
   const amount = c.terms.amount ?? 0;
   const gross = Math.round((amount * ratio) / 100);
   const fee = Math.round(gross * TEST_VALUES.feeRate);
@@ -831,7 +835,10 @@ export function resolveDispute(db: Db, actorId: string, contractId: string, resu
   const d = c.dispute ?? { by: c.clientId, at: now, from: "진행 중" as const };
   c.dispute = { ...d, result: { kind: result.kind, at: now, ...(result.kind === "부분 정산" ? { ratio: result.ratio } : {}) } };
   if (result.kind === "재개") {
-    c.status = "진행 중";
+    // 접수 때 상태로 돌아간다. 완료 승인 대기로 돌아가면 확인 기한과 예고(N-23)를 재개 시각부터 다시 센다.
+    c.status = d.from;
+    if (d.from === "완료 승인 대기") { c.confirmFromAt = now; c.autoWarned = false; }
+    c.mutualCancel = null;
     c.history.push({ at: now, event: "분쟁 재개" });
     notify(db, [c.clientId, c.partnerId], "N-27", "contract", c.id, now);
     return;
@@ -847,8 +854,9 @@ export function resolveDispute(db: Db, actorId: string, contractId: string, resu
   notify(db, [c.clientId, c.partnerId], "N-28", "contract", c.id, now);
 }
 
-/** 한쪽 당사자가 합의 취소(C-04)를 요청한다. 알림 이벤트 표에 요청 알림이 없어 알림은 보내지 않는다(확인 항목 B5-9). */
-export function requestMutualCancel(db: Db, actorId: string, contractId: string, now: number) {
+/** 한쪽 당사자가 합의 취소(C-04)를 요청한다. ratio는 파트너 몫 비율(0~100 정수, 05 정본 "합의한 비율로 정산과 환불"). 알림 이벤트 표에 요청 알림이 없어 알림은 보내지 않는다(확인 항목 B5-9). */
+export function requestMutualCancel(db: Db, actorId: string, contractId: string, ratio: number, now: number) {
+  if (!(Number.isInteger(ratio) && ratio >= 0 && ratio <= 100)) throw new DomainError("INVALID", "입력 오류: ratio");
   const c = getContract(db, contractId);
   requireParty(c, actorId);
   requireState(c.status, ["진행 중", "완료 승인 대기", "분쟁"] as const, "계약");
@@ -856,17 +864,18 @@ export function requestMutualCancel(db: Db, actorId: string, contractId: string,
     if (c.mutualCancel.by === actorId) return;
     throw new DomainError("BAD_STATE", "상대의 합의 취소 요청이 있음");
   }
-  c.mutualCancel = { by: actorId, at: now };
+  c.mutualCancel = { by: actorId, at: now, ratio };
   c.history.push({ at: now, event: "합의 취소 요청" });
 }
 
-/** 요청받은 쪽이 답한다. 동의하면 계약 취소(C-04, N-28), 거절하면 요청만 지운다. 비율은 합의한 값이 있을 때만 정산 기록을 남긴다. */
+/** 요청받은 쪽이 답한다. 동의하면 계약 취소(C-04, N-28), 거절하면 요청만 지운다. 동의하면 요청한 비율로 정산 기록을 남긴다(0이면 없음). */
 export function respondMutualCancel(db: Db, actorId: string, contractId: string, accept: boolean, now: number) {
   const c = getContract(db, contractId);
   requireParty(c, actorId);
   requireState(c.status, ["진행 중", "완료 승인 대기", "분쟁"] as const, "계약");
   if (!c.mutualCancel) throw new DomainError("BAD_STATE", "합의 취소 요청 없음");
   if (c.mutualCancel.by === actorId) throw new DomainError("FORBIDDEN", "요청한 사람은 답할 수 없음");
+  const ratio = c.mutualCancel.ratio;
   c.mutualCancel = null;
   if (!accept) { c.history.push({ at: now, event: "합의 취소 거절" }); return; }
   if (c.dispute && !c.dispute.result) c.dispute.result = { kind: "합의 취소", at: now };
@@ -874,6 +883,8 @@ export function respondMutualCancel(db: Db, actorId: string, contractId: string,
   c.cancelType = "C-04";
   c.history.push({ at: now, event: "계약 취소 C-04" });
   endContract(db, c, now).status = "프로젝트 취소";
+  // 합의한 비율만큼 파트너에게 정산한다. 0이면 전액 환불이라 정산 기록이 없다. ratio가 없는 옛 요청은 정산 없이 취소한다.
+  if (ratio !== undefined && ratio > 0) settle(db, c, "C-04", now, ratio);
   notify(db, [c.clientId, c.partnerId], "N-28", "contract", c.id, now);
 }
 

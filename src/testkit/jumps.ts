@@ -261,7 +261,7 @@ JUMPS.push(
   { id: "H-32-c", account: "operator", prepare: (db, now) => {
     const id = contractOf(db, CUT_MUTUAL).id;
     E.fileDispute(db, C1, id, now);
-    E.requestMutualCancel(db, P1, id, now);
+    E.requestMutualCancel(db, P1, id, 50, now);
     E.respondMutualCancel(db, C1, id, true, now);
   }, path: (db) => ROUTES.opDispute(contractOf(db, CUT_MUTUAL).id), expect: ["TX-H32-01", "TX-H21-12", "TX-H32-06", "TX-H32-17", "TX-H32-18"] },
   // 신고된 리뷰: 예시 데이터의 완료 계약에서 파트너 P2가 받은 리뷰를 신고한다

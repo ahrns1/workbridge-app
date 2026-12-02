@@ -27,6 +27,8 @@ function View() {
   const [files, setFiles] = useState<string[]>([]);
   const [formErr, setFormErr] = useState<"" | "note" | "file">("");
   const [sent, setSent] = useState(false);
+  const [mRatio, setMRatio] = useState("");
+  const [mErr, setMErr] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const { run, error } = useRun();
   const askRef = useConfirmFocus(ask || form);
@@ -73,7 +75,7 @@ function View() {
   const mc = c.mutualCancel;
   const mutualMine = !!mc && mc.by === me.id;
   const mutualTheirs = !!mc && mc.by !== me.id;
-  const openAsk = (a: Ask) => { setForm(false); setAsk(a); };
+  const openAsk = (a: Ask) => { setForm(false); setMRatio(""); setMErr(false); setAsk(a); };
 
   // S6 그 밖의 행동
   const s6 = (st === "진행 중" || st === "완료 승인 대기" || disputed) && (
@@ -81,6 +83,7 @@ function View() {
       <p className="note" data-copy={disputed ? "TX-H10-18" : "TX-H10-09"}>{t(disputed ? "TX-H10-18" : "TX-H10-09")}</p>
       {mutualMine && <p className="note" data-testid="mutual-mine">{B5.mutualMine}</p>}
       {mutualTheirs && <p className="note" data-testid="mutual-theirs">{B5.mutualTheirs}</p>}
+      {mc && mc.ratio !== undefined && <p className="note" data-testid="mutual-ratio">{B5.mutualTheirsRatio.replace("{r}", String(mc.ratio)).replace("{f}", String(100 - mc.ratio))}</p>}
       <div className="frow">
         {!mc && <Btn kind="s" copy="TX-H10-07" onClick={() => openAsk("mutual")} testId="mutual-cancel" />}
         {mutualTheirs && <Btn kind="s" onClick={() => openAsk("agree")} testId="mutual-agree">{B5.mutualAgree}</Btn>}
@@ -90,11 +93,13 @@ function View() {
     </section>
   );
 
+  const mRatioVal = /^\d{1,3}$/.test(mRatio.trim()) && Number(mRatio) <= 100 ? Number(mRatio) : null;
   const doAsk = () => {
     const a = ask;
+    if (a === "mutual" && mRatioVal === null) { setMErr(true); return; }
     setAsk(null);
     if (a === "dispute") run((x, now) => E.fileDispute(x, me.id, c.id, now, `dispute:${c.id}`));
-    else if (a === "mutual") run((x, now) => E.requestMutualCancel(x, me.id, c.id, now));
+    else if (a === "mutual") run((x, now) => E.requestMutualCancel(x, me.id, c.id, mRatioVal as number, now));
     else if (a === "agree") run((x, now) => E.respondMutualCancel(x, me.id, c.id, true, now));
   };
   const askBox = ask && (
@@ -104,12 +109,21 @@ function View() {
           <Btn kind="d" copy="TX-H10-15" wide onClick={doAsk} testId="confirm-ok" />
           <Btn kind="s" copy="TX-H10-16" wide onClick={() => setAsk(null)} testId="confirm-back" />
         </Confirm>
-      ) : (
+      ) : (<>
+        {ask === "mutual" && (
+          <div className="fld">
+            <label className="lab" htmlFor="m-ratio">{B5.mutualRatioLabel}</label>
+            <input id="m-ratio" className={`in${mErr ? " is-err" : ""}`} type="text" inputMode="numeric" value={mRatio} aria-invalid={mErr || undefined} onChange={(e) => { setMRatio(e.target.value); setMErr(false); }} />
+            {mErr && <p className="ferr" role="alert" data-testid="mutual-ratio-error"><TriangleAlert className="ic" aria-hidden="true" /><span>{B5.mutualRatioErr}</span></p>}
+            <p className="help">{B5.mutualRatioHelp}</p>
+            {mRatioVal !== null && <p className="help" data-testid="mutual-ratio-split">{B5.mutualRatioSplit.replace("{r}", String(mRatioVal)).replace("{f}", String(100 - mRatioVal))}</p>}
+          </div>
+        )}
         <Confirm label={ask === "mutual" ? "합의 취소 요청 확인" : "합의 취소 동의 확인"} title={ask === "mutual" ? B5.mutualAsk : B5.mutualAgreeAsk}>
           <Btn kind="d" wide onClick={doAsk} testId="confirm-ok">{ask === "mutual" ? B5.mutualOk : B5.mutualAgreeOk}</Btn>
           <Btn kind="s" wide onClick={() => setAsk(null)} testId="confirm-back">{B5.back}</Btn>
         </Confirm>
-      )}
+      </>)}
     </div>
   );
 

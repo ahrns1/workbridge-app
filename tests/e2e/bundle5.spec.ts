@@ -241,17 +241,30 @@ test("합의 취소(C-04): 요청, 상대 거절, 다시 요청, 상대 동의(�
   await press(page, "confirm-back");
   expect((await contractOf(page, "관리자 페이지 화면 개발")).mutualCancel ?? null).toBeNull();
   await press(page, "mutual-cancel");
+  // 정산 비율: 숫자가 아니거나 범위를 벗어나면 보내지 않는다
+  await page.locator("#m-ratio").fill("abc");
+  await press(page, "confirm-ok");
+  await expect(vis(page, "mutual-ratio-error")).toBeVisible();
+  await page.locator("#m-ratio").fill("101");
+  await press(page, "confirm-ok");
+  await expect(vis(page, "mutual-ratio-error")).toBeVisible();
+  expect((await contractOf(page, "관리자 페이지 화면 개발")).mutualCancel ?? null).toBeNull();
+  await page.locator("#m-ratio").fill("60");
+  await expect(vis(page, "mutual-ratio-split")).toContainText("정산 60%, 환불 40%");
+  await shot(page, "mutual-ask");
   await press(page, "confirm-ok");
   await expect(vis(page, "mutual-mine")).toBeVisible();
   await expect(vis(page, "mutual-cancel")).toHaveCount(0);
   const client = await otherTab(page, "한서진", `/contracts/progress/?id=${c.id}`);
   await expect(vis(client, "mutual-theirs")).toBeVisible();
+  await expect(vis(client, "mutual-ratio")).toContainText("정산 60%, 환불 40%");
   await shot(client, "mutual-theirs");
   await press(client, "mutual-refuse");
   await expect(vis(client, "mutual-theirs")).toHaveCount(0);
   expect((await contractOf(page, "관리자 페이지 화면 개발")).status).toBe("진행 중");
   // 다시 요청하고 상대가 동의한다
   await press(page, "mutual-cancel");
+  await page.locator("#m-ratio").fill("60");
   await press(page, "confirm-ok");
   await client.reload();
   await press(client, "mutual-agree");
@@ -262,6 +275,13 @@ test("합의 취소(C-04): 요청, 상대 거절, 다시 요청, 상대 동의(�
   expect([after.status, after.cancelType]).toEqual(["계약 취소", "C-04"]);
   const d = await data(page);
   expect(d.notifications.filter((n: { eventId: string; targetId: string }) => n.eventId === "N-28" && n.targetId === c.id)).toHaveLength(2);
+  // 합의한 비율(60%)대로 파트너 정산 내역에 C-04 정산이 남는다
+  const amount = after.terms.amount as number;
+  expect(d.settlements.filter((x: { contractId: string }) => x.contractId === c.id).map((x: { kind: string; payout: number }) => [x.kind, x.payout])).toEqual([["C-04", Math.round(amount * 0.6)]]);
+  await page.goto("/me/settlements/");
+  await expect(vis(page, "settlement-title").filter({ hasText: "관리자 페이지 화면 개발" })).toBeVisible();
+  await shot(page, "mutual-settlement");
+  await shot(client, "mutual-cancelled");
   // 취소된 계약은 리뷰를 쓸 수 있다(C-04)
   await page.goto(`/contracts/review/?id=${c.id}`);
   await expect(page.locator('[data-copy="TX-H23-03"]:visible')).toBeVisible();
