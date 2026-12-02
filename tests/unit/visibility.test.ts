@@ -1,6 +1,6 @@
 // 프로젝트 상세 버튼 노출 시험. 정본 00 6절 표 16행을 행마다 확인한다.
 import { describe, expect, it } from "vitest";
-import { projectDetailActions, viewerOf, type Viewer } from "@/domain/visibility";
+import { arrangeActions, projectDetailActions, viewerOf, type DetailAction, type Viewer } from "@/domain/visibility";
 import type { Application, Contract, Project, ProjectStatus } from "@/domain/types";
 
 const proj = (status: ProjectStatus): Project => ({
@@ -64,4 +64,30 @@ describe("00 6절 프로젝트 상세 버튼 표", () => {
     expect(viewerOf(acc("u", "partner"), p, null).kind).toBe("partner");
     expect(viewerOf(acc("o", "operator"), p, null).kind).toBe("operator");
   });
+});
+
+// 화면 순서와 종류(하이파이 그림 기준). 버튼이 있는 행마다 주 버튼 하나와 위험 버튼 종류를 확인한다.
+describe("버튼 순서와 종류(arrangeActions)", () => {
+  it.each([
+    [["프로젝트 취소"], "프로젝트 취소", ["d"]], // 검수 중: 주 버튼 종류가 없고 위험 버튼만
+    [["보완하기", "프로젝트 취소"], "보완하기", ["p", "d"]],
+    [["수정", "지원자 목록", "모집 마감", "프로젝트 취소"], "지원자 목록", ["p", "s", "s", "d"]], // H-03-a 그림
+    [["지원자 목록", "프로젝트 취소"], "지원자 목록", ["p", "d"]],
+    [["계약서 보기", "계약 취소", "프로젝트 취소"], "계약서 보기", ["p", "d", "d"]], // 서명 대기: 계약서 보기가 주 버튼
+    [["계약서 보기", "결제하기", "계약 취소", "프로젝트 취소"], "결제하기", ["p", "s", "d", "d"]], // H-03-b 그림
+    [["프로젝트 진행 화면", "계약서 보기"], "프로젝트 진행 화면", ["p", "s"]],
+    [["지원하기", "관심 프로젝트로 저장"], "지원하기", ["p", "s"]],
+    [["지원서 이어 쓰기", "관심 프로젝트로 저장"], "지원서 이어 쓰기", ["p", "s"]],
+    [["내 지원서 보기"], "내 지원서 보기", ["p"]],
+    [["내 지원서 보기", "계약서 보기"], "내 지원서 보기", ["p", "s"]],
+    [["내 지원서 보기", "프로젝트 진행 화면", "계약서 보기"], "내 지원서 보기", ["p", "s", "s"]], // btn-p 두 개 중 첫 버튼만 주 버튼
+    [["지원하기"], "지원하기", ["p"]],
+  ] as [DetailAction[], DetailAction, string[]][])("%j", (actions, first, kinds) => {
+    const r = arrangeActions(actions);
+    expect(r[0].action).toBe(first);
+    expect(r.map((x) => x.kind)).toEqual(kinds);
+    expect(r.filter((x) => x.kind === "p").length).toBeLessThanOrEqual(1);
+    expect([...r.map((x) => x.action)].sort()).toEqual([...actions].sort());
+  });
+  it("버튼이 없으면 빈 목록", () => expect(arrangeActions([])).toEqual([]));
 });

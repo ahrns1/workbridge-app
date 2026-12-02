@@ -125,3 +125,17 @@ test("주 버튼은 하이파이 그림대로: H-03-a 지원자 목록, H-03-b �
   await jump(page, "H-03-b");
   await expect(page.locator(".btn.p:visible").first()).toHaveAttribute("data-copy", "TX-H03-26");
 });
+
+test("다른 탭이 먼저 상태를 바꿨으면 오류 문구와 다시 불러오기(screens.yaml H-03 서버 오류)", async ({ page }) => {
+  await jump(page, "H-03-a");
+  // 다른 탭이 이 프로젝트를 이미 모집 마감으로 바꾼 상황: 저장소만 바꾸고 화면은 그대로 둔다
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem("wb:data")!);
+    const p = db.projects.find((x: { title: string }) => x.title === "쇼핑몰 상품 상세 페이지 개편");
+    p.status = "모집 마감";
+    localStorage.setItem("wb:data", JSON.stringify(db));
+  });
+  await page.locator('[data-testid="act-모집 마감"]:visible').click();
+  await expect(page.getByTestId("detail-error")).toBeVisible();
+  await expect(page.locator('[data-copy="TX-CM-01"]:visible')).toBeVisible();
+});

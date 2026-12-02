@@ -76,3 +76,24 @@ export function projectDetailActions(viewer: Viewer, project: Project, contract:
 
   return none("상태 안내"); // 운영자: 표에 행이 없다. 이번 판에서는 버튼을 두지 않는다.
 }
+
+// ---------- 버튼 순서와 종류 ----------
+
+/** 버튼 종류: screens.yaml H-03 button_copy의 btn-p, btn-s, btn-d */
+export const ACTION_KIND: Record<DetailAction, "p" | "s" | "d"> = {
+  "프로젝트 취소": "d", "보완하기": "p", "수정": "s", "지원자 목록": "p", "모집 마감": "s", "계약서 보기": "s",
+  "결제하기": "p", "계약 취소": "d", "프로젝트 진행 화면": "p", "지원서 이어 쓰기": "p", "내 지원서 보기": "p",
+  "지원하기": "p", "관심 프로젝트로 저장": "s",
+};
+
+/**
+ * 화면에 그릴 순서와 종류. 하이파이 그림을 따른다(H-03-a: 지원자 목록이 주 버튼, H-03-b: 결제하기가 주 버튼).
+ * 주 버튼 종류(btn-p)의 첫 버튼을 맨 앞에 두고 주 버튼으로 그린다. 주 버튼 종류가 없으면 첫 위험 아닌 버튼이 주 버튼이다
+ * (서명 대기의 계약서 보기, role_rows note). 주 버튼은 하나다. 나머지 btn-p는 보조로 그린다.
+ * 참고: screens.yaml 340행 "주 버튼은 행의 첫 버튼"과 H-03-a 그림이 다르다. 그림을 따른다(묶음 1 보고의 확인 항목).
+ */
+export function arrangeActions(actions: DetailAction[]): { action: DetailAction; kind: "p" | "s" | "d" }[] {
+  const pi = actions.findIndex((a) => ACTION_KIND[a] === "p");
+  const list = pi > 0 ? [actions[pi], ...actions.filter((_, i) => i !== pi)] : [...actions];
+  return list.map((action, i) => ({ action, kind: ACTION_KIND[action] === "d" ? "d" : i === 0 ? "p" : "s" }));
+}

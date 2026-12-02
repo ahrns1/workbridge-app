@@ -2,7 +2,7 @@
 // H-03 프로젝트 상세. 정본: screens.yaml H-03(S2~S6, role_rows 16행, button_copy, extra_copy), 하이파이 H-03-a~g.
 // 버튼 구성: src/domain/visibility.ts(00 6절 표). 주 버튼은 행의 첫 버튼이고, 위험 버튼(btn-d)은 위험 종류를 유지한다.
 // PC는 오른쪽 따라오는 카드, 모바일은 화면 아래 고정 띠에 앞 버튼 두 개와 본문 끝(S5-행동)에 나머지 버튼.
-import { Info } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ROUTES } from "@/app/routes";
@@ -11,37 +11,16 @@ import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { budgetValue, fill, isPublic, maskName, sameCategoryOpen, ymd } from "@/domain/display";
 import * as E from "@/domain/engine";
-import { projectDetailActions, viewerOf, type DetailAction } from "@/domain/visibility";
+import { arrangeActions, projectDetailActions, viewerOf, type DetailAction } from "@/domain/visibility";
 import type { Contract, Db } from "@/domain/types";
 
 /** 00 6절 버튼 이름 -> 하이파이 문구 ID와 종류(screens.yaml H-03 button_copy, S5) */
-/** t는 button_copy의 종류(btn-p, btn-s, btn-d)다. */
-const BUTTON: Record<DetailAction, { copy: string; t: "p" | "s" | "d" }> = {
-  "프로젝트 취소": { copy: "TX-H03-20", t: "d" },
-  "보완하기": { copy: "TX-H03-21", t: "p" },
-  "수정": { copy: "TX-H03-22", t: "s" },
-  "지원자 목록": { copy: "TX-H03-23", t: "p" },
-  "모집 마감": { copy: "TX-H03-24", t: "s" },
-  "계약서 보기": { copy: "TX-H03-25", t: "s" },
-  "결제하기": { copy: "TX-H03-26", t: "p" },
-  "계약 취소": { copy: "TX-H03-27", t: "d" },
-  "프로젝트 진행 화면": { copy: "TX-H03-28", t: "p" },
-  "지원서 이어 쓰기": { copy: "TX-H03-29", t: "p" },
-  "내 지원서 보기": { copy: "TX-H03-30", t: "p" },
-  "지원하기": { copy: "TX-H03-13", t: "p" },
-  "관심 프로젝트로 저장": { copy: "TX-H03-14", t: "s" },
+/** 00 6절 버튼 이름 -> 하이파이 문구 ID(screens.yaml H-03 button_copy). 순서와 종류는 visibility.ts arrangeActions */
+const COPY_OF: Record<DetailAction, string> = {
+  "프로젝트 취소": "TX-H03-20", "보완하기": "TX-H03-21", "수정": "TX-H03-22", "지원자 목록": "TX-H03-23", "모집 마감": "TX-H03-24",
+  "계약서 보기": "TX-H03-25", "결제하기": "TX-H03-26", "계약 취소": "TX-H03-27", "프로젝트 진행 화면": "TX-H03-28",
+  "지원서 이어 쓰기": "TX-H03-29", "내 지원서 보기": "TX-H03-30", "지원하기": "TX-H03-13", "관심 프로젝트로 저장": "TX-H03-14",
 };
-
-/**
- * 버튼 순서와 종류. 하이파이 그림(H-03-a: 지원자 목록이 주 버튼, H-03-b: 결제하기가 주 버튼)을 따른다.
- * 주 버튼 종류(btn-p)의 첫 버튼을 맨 앞에 두고 주 버튼으로 그린다. 주 버튼 종류가 없으면 첫 위험 아닌 버튼이 주 버튼이다
- * (서명 대기의 계약서 보기, screens.yaml H-03 role_rows note). 나머지 btn-p는 보조로 그린다(주 버튼은 하나).
- */
-function arrange(actions: DetailAction[]): { a: DetailAction; kind: BtnKind }[] {
-  const pi = actions.findIndex((a) => BUTTON[a].t === "p");
-  const list = pi > 0 ? [actions[pi], ...actions.filter((_, i) => i !== pi)] : [...actions];
-  return list.map((a, i) => ({ a, kind: BUTTON[a].t === "d" ? "d" : i === 0 ? "p" : "s" }));
-}
 
 /** 그 프로젝트의 지금 계약(취소되지 않은 것) */
 const liveContract = (db: Db, projectId: string): Contract | null =>
@@ -52,7 +31,8 @@ function Detail() {
   const { db, me, ready } = useDb();
   const router = useRouter();
   const [band, setBand] = useState(false); // 다른 클라이언트가 지원하기를 누름(TX-H03-36)
-  const [error, setError] = useState(false);
+  // 서버 오류 상태(screens.yaml H-03): TX-CM-04와 TX-CM-01 버튼. 이번 판은 저장 실패나 상태 충돌이 이 자리에 온다.
+  const [failed, setFailed] = useState<null | ((x: Db, now: number) => unknown)>(null);
   if (!ready || !db) return <main className="wrap pg" />;
 
   const p = db.projects.find((x) => x.id === id);
@@ -69,8 +49,8 @@ function Detail() {
   const budget = budgetValue(p.budget);
 
   const run = (cmd: (x: Db, now: number) => unknown) => {
-    setError(false);
-    try { R.mutate(cmd); } catch { setError(true); }
+    setFailed(null);
+    try { R.mutate(cmd); } catch { setFailed(() => cmd); }
   };
   const onAction = (a: DetailAction) => {
     const login = () => router.push(ROUTES.loginRequired(p.id)); // 복귀 의도는 프로젝트 ID 하나(O-07, HD-06 A)
@@ -95,9 +75,9 @@ function Detail() {
       case "계약 취소": return me && contract && run((x, now) => E.cancelContractBeforePayment(x, me.id, contract.id, now));
     }
   };
-  const btn = ({ a, kind }: { a: DetailAction; kind: BtnKind }, wide = true) =>
-    <Btn key={a} kind={kind} copy={BUTTON[a].copy} wide={wide} onClick={() => onAction(a)} testId={`act-${a}`} />;
-  const arranged = arrange(actions);
+  const btn = ({ action: a, kind }: { action: DetailAction; kind: BtnKind }, wide = true) =>
+    <Btn key={a} kind={kind} copy={COPY_OF[a]} wide={wide} onClick={() => onAction(a)} testId={`act-${a}`} />;
+  const arranged = arrangeActions(actions);
 
   const payNote = viewer.kind === "owner" && p.status === "계약 중" && contract?.status === "결제 대기";
   const ended = viewer.kind === "partner" && notice === "모집이 끝났습니다";
@@ -113,7 +93,12 @@ function Detail() {
       <main className="wrap pg">
         <div className="stack">
           {band && <Band testId="band-other-client" text={<Tx id="TX-H03-36" />} onClose={() => setBand(false)} />}
-          {error && <p className="ferr" role="alert"><Tx id="TX-CM-04" /></p>}
+          {failed && (
+            <div className="box b-risk" role="alert" data-testid="detail-error">
+              <TriangleAlert className="ic" aria-hidden="true" />
+              <div className="box-b"><p><Tx id="TX-CM-04" /></p><Btn kind="s" copy="TX-CM-01" onClick={() => run(failed)} /></div>
+            </div>
+          )}
           <div className="g12">
             <div className="s8 stack">
               <section className="sec" data-section="S2">
