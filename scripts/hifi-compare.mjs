@@ -51,7 +51,8 @@ for (const { id, src } of frames) {
     await page.setContent(html);
     await page.waitForFunction(() => [...document.images].every((i) => i.complete));
     row.pair = path.relative(APP, path.join(dir, `${state}.png`));
-    await page.screenshot({ path: path.join(APP, row.pair), fullPage: true });
+    // 전체 페이지로 찍으면 창 높이보다 짧은 그림의 아래가 반복되어 찍혔다. 나란히 칸(.r)만 찍는다.
+    await page.locator(".r").screenshot({ path: path.join(APP, row.pair) });
   }
   index.push(row);
 }
