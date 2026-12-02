@@ -4,16 +4,16 @@
 
 import { TEST_VALUES } from "./testValues";
 import {
-  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Role, type TestMail,
+  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Review, type Role, type TestMail,
   DomainError,
 } from "./types";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export function emptyDb(): Db {
   return {
     schemaVersion: SCHEMA_VERSION, seq: 1, accounts: [], projects: [], applications: [], contracts: [],
-    payments: [], notifications: [], messages: [], favorites: [], mails: [], requestKeys: {}, nextPaymentFails: false,
+    payments: [], settlements: [], reviews: [], notifications: [], messages: [], favorites: [], mails: [], requestKeys: {}, nextPaymentFails: false,
   };
 }
 
@@ -52,8 +52,15 @@ function requireState<S extends string>(cur: S, allowed: readonly S[], what: str
 /** 알림 기록을 남긴다(04 이벤트 ID). */
 export function notify(db: Db, userIds: string[], eventId: string, targetType: "project" | "application" | "contract" | "account", targetId: string, now: number) {
   for (const userId of new Set(userIds)) {
+    // 04 중요도 규칙: 마케팅 알림(N-06)은 마케팅 수신이 꺼져 있으면 보내지 않고 알림함에도 저장하지 않는다.
+    if (eventId === "N-06" && !prefsOf(db.accounts.find((a) => a.id === userId)).marketing) continue;
     db.notifications.push({ id: nextId(db, "n"), userId, eventId, targetType, targetId, createdAt: now, readAt: null });
   }
+}
+
+/** 알림 설정 값(H-26). 일반 알림은 기본 켜짐, 마케팅 알림은 설정이 없으면 마케팅 수신 동의를 따른다. */
+export function prefsOf(a: Account | undefined): { general: boolean; marketing: boolean } {
+  return { general: a?.notifPrefs?.general ?? true, marketing: a?.notifPrefs?.marketing ?? !!a?.consent?.marketing };
 }
 
 /** 유효한 지원자 = 지원 상태가 "제출됨"(00 7.1 참고) */
@@ -505,7 +512,25 @@ export function applyDeadlines(db: Db, now: number): boolean {
     } else if (c.status === "결제 대기" && c.bothSignedAt && now > c.bothSignedAt + TEST_VALUES.paymentDeadlineMs) {
       cancelContractCore(db, c, "C-07", now, true);
       changed = true;
+    } else if (c.status === "완료 승인 대기") {
+      // 05 예외 9행: 확인 기한 전에 N-23, 지나면 자동 완료 승인(N-24, N-25)
+      const at = submittedAtOf(c);
+      if (at !== undefined && now > at + TEST_VALUES.confirmDeadlineMs) { completeContract(db, c, now, true); changed = true; }
+      else if (at !== undefined && !c.autoWarned && now > at + TEST_VALUES.confirmDeadlineMs - TEST_VALUES.confirmWarnMs) {
+        c.autoWarned = true;
+        notify(db, [c.clientId], "N-23", "contract", c.id, now);
+        changed = true;
+      }
     }
+  }
+  // 06: 리뷰 기한이 지나면 한쪽만 제출한 리뷰를 공개한다(N-31). 양쪽 모두 미제출이면 공개할 리뷰가 없다.
+  for (const c of db.contracts) {
+    const end = c.endedAt;
+    if (end == null || now <= end + TEST_VALUES.reviewDeadlineMs) continue;
+    const waiting = db.reviews.filter((r) => r.contractId === c.id && r.publishedAt === null);
+    if (waiting.length === 0) continue;
+    publishReviews(db, waiting, now);
+    changed = true;
   }
   return changed;
 }
@@ -679,4 +704,262 @@ export function linkSocial(db: Db, email: string) {
   a.socialLinked = true;
   a.emailVerified = true;
   return a.id;
+}
+
+// ---------- 결과물, 완료 승인, 정산(05 단계 9~11행) ----------
+
+/** 마지막 결과물 제출 시각. 확인 기한은 이때부터 센다. */
+export const submittedAtOf = (c: Contract): number | undefined => c.deliverables?.at(-1)?.at ?? [...c.history].reverse().find((h) => h.event === "결과물 제출")?.at;
+
+export interface DeliverableInput { note: string; fileNames: string[] }
+
+/** 05 단계 9행: 파트너가 결과물을 제출한다. 진행 중 -> 완료 승인 대기(N-21). 설명 글이 있어야 한다. */
+export function submitDeliverable(db: Db, actorId: string, contractId: string, input: DeliverableInput, now: number, requestKey?: string) {
+  idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    if (c.partnerId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 파트너가 아님");
+    requireState(c.status, ["진행 중"] as const, "계약");
+    if (!input.note.trim()) throw new DomainError("INVALID", "입력 오류: note");
+    c.deliverables = [...(c.deliverables ?? []), { at: now, note: input.note.trim(), fileNames: input.fileNames }];
+    c.status = "완료 승인 대기";
+    c.autoWarned = false;
+    c.history.push({ at: now, event: "결과물 제출" });
+    notify(db, [c.clientId], "N-21", "contract", c.id, now);
+    return c.id;
+  });
+}
+
+/** 05 단계 10행: 클라이언트가 결과물 수정을 요청한다. 완료 승인 대기 -> 진행 중(N-22). */
+export function requestRevision(db: Db, actorId: string, contractId: string, now: number) {
+  const c = getContract(db, contractId);
+  if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+  requireState(c.status, ["완료 승인 대기"] as const, "계약");
+  c.status = "진행 중";
+  c.revisionCount = (c.revisionCount ?? 0) + 1;
+  c.history.push({ at: now, event: "결과물 수정 요청" });
+  notify(db, [c.partnerId], "N-22", "contract", c.id, now);
+}
+
+/** 계약이 끝난 때 공통(완료와 C-04, C-05, C-06): 끝난 시각 기록, 프로젝트 상태, 리뷰 작성 요청(N-29). */
+function endContract(db: Db, c: Contract, now: number) {
+  c.endedAt = now;
+  const p = getProject(db, c.projectId);
+  p.updatedAt = now;
+  notify(db, [c.clientId, c.partnerId], "N-29", "contract", c.id, now);
+  return p;
+}
+
+/** 정산 기록을 남긴다. 수수료는 시험용 값(0%)이다. ratio는 부분 정산 때 파트너 몫의 퍼센트다. */
+function settle(db: Db, c: Contract, kind: "완료" | "C-05", now: number, ratio = 100) {
+  const amount = c.terms.amount ?? 0;
+  const gross = Math.round((amount * ratio) / 100);
+  const fee = Math.round(gross * TEST_VALUES.feeRate);
+  db.settlements.push({ id: nextId(db, "s"), contractId: c.id, partnerId: c.partnerId, amount, fee, payout: gross - fee, kind, at: now });
+}
+
+/** 완료 승인(직접 또는 확인 기한 경과). 완료 승인 대기 -> 완료, 프로젝트 완료, 정산(N-24, N-25, N-29). */
+function completeContract(db: Db, c: Contract, now: number, auto: boolean) {
+  c.status = "완료";
+  c.autoApproved = auto;
+  c.history.push({ at: now, event: "완료 승인" });
+  endContract(db, c, now).status = "완료";
+  settle(db, c, "완료", now);
+  notify(db, [c.clientId, c.partnerId], "N-24", "contract", c.id, now);
+  notify(db, [c.partnerId], "N-25", "contract", c.id, now);
+}
+
+/** 05 단계 10행: 클라이언트가 완료 승인을 한다. 같은 요청 두 번은 한 번만 처리한다(R-05). */
+export function approveCompletion(db: Db, actorId: string, contractId: string, now: number, requestKey?: string) {
+  idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+    requireState(c.status, ["완료 승인 대기"] as const, "계약");
+    completeContract(db, c, now, false);
+    return c.id;
+  });
+}
+
+// ---------- 분쟁과 합의 취소(05 단계 8행, 예외, 상태 전이) ----------
+
+/** 당사자가 분쟁을 접수한다. 진행 중, 완료 승인 대기 -> 분쟁(N-26). 예치금 지급을 멈춘다. */
+export function fileDispute(db: Db, actorId: string, contractId: string, now: number, requestKey?: string) {
+  idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    requireParty(c, actorId);
+    requireState(c.status, ["진행 중", "완료 승인 대기"] as const, "계약");
+    c.dispute = { by: actorId, at: now, from: c.status as "진행 중" | "완료 승인 대기" };
+    c.status = "분쟁";
+    c.history.push({ at: now, event: "분쟁 접수" });
+    notify(db, [c.clientId, c.partnerId], "N-26", "contract", c.id, now);
+    return c.id;
+  });
+}
+
+export type DisputeResult = { kind: "재개" } | { kind: "부분 정산"; ratio: number } | { kind: "전액 환불" };
+
+/**
+ * 운영자의 분쟁 조정(묶음 6 운영자 화면이 부른다). 재개는 진행 중(N-27), 부분 정산(C-05)과 전액 환불(C-06)은 계약 취소(N-27, N-28),
+ * 프로젝트는 프로젝트 취소(00 7.1)다. 부분 정산의 비율은 운영자가 정하며 값은 문서에 없다(분쟁 조정 기준은 기획에서 확정할 것).
+ */
+export function resolveDispute(db: Db, actorId: string, contractId: string, result: DisputeResult, now: number) {
+  requireRole(db, actorId, "operator");
+  const c = getContract(db, contractId);
+  requireState(c.status, ["분쟁"] as const, "계약");
+  if (result.kind === "부분 정산" && !(Number.isInteger(result.ratio) && result.ratio >= 1 && result.ratio <= 99)) throw new DomainError("INVALID", "입력 오류: ratio");
+  const d = c.dispute ?? { by: c.clientId, at: now, from: "진행 중" as const };
+  c.dispute = { ...d, result: { kind: result.kind, at: now, ...(result.kind === "부분 정산" ? { ratio: result.ratio } : {}) } };
+  if (result.kind === "재개") {
+    c.status = "진행 중";
+    c.history.push({ at: now, event: "분쟁 재개" });
+    notify(db, [c.clientId, c.partnerId], "N-27", "contract", c.id, now);
+    return;
+  }
+  const type: CancelType = result.kind === "부분 정산" ? "C-05" : "C-06";
+  c.status = "계약 취소";
+  c.cancelType = type;
+  c.mutualCancel = null;
+  c.history.push({ at: now, event: `계약 취소 ${type}` });
+  endContract(db, c, now).status = "프로젝트 취소";
+  if (result.kind === "부분 정산") settle(db, c, "C-05", now, result.ratio);
+  notify(db, [c.clientId, c.partnerId], "N-27", "contract", c.id, now);
+  notify(db, [c.clientId, c.partnerId], "N-28", "contract", c.id, now);
+}
+
+/** 한쪽 당사자가 합의 취소(C-04)를 요청한다. 알림 이벤트 표에 요청 알림이 없어 알림은 보내지 않는다(확인 항목 B5-9). */
+export function requestMutualCancel(db: Db, actorId: string, contractId: string, now: number) {
+  const c = getContract(db, contractId);
+  requireParty(c, actorId);
+  requireState(c.status, ["진행 중", "완료 승인 대기", "분쟁"] as const, "계약");
+  if (c.mutualCancel) {
+    if (c.mutualCancel.by === actorId) return;
+    throw new DomainError("BAD_STATE", "상대의 합의 취소 요청이 있음");
+  }
+  c.mutualCancel = { by: actorId, at: now };
+  c.history.push({ at: now, event: "합의 취소 요청" });
+}
+
+/** 요청받은 쪽이 답한다. 동의하면 계약 취소(C-04, N-28), 거절하면 요청만 지운다. 비율은 합의한 값이 있을 때만 정산 기록을 남긴다. */
+export function respondMutualCancel(db: Db, actorId: string, contractId: string, accept: boolean, now: number) {
+  const c = getContract(db, contractId);
+  requireParty(c, actorId);
+  requireState(c.status, ["진행 중", "완료 승인 대기", "분쟁"] as const, "계약");
+  if (!c.mutualCancel) throw new DomainError("BAD_STATE", "합의 취소 요청 없음");
+  if (c.mutualCancel.by === actorId) throw new DomainError("FORBIDDEN", "요청한 사람은 답할 수 없음");
+  c.mutualCancel = null;
+  if (!accept) { c.history.push({ at: now, event: "합의 취소 거절" }); return; }
+  if (c.dispute && !c.dispute.result) c.dispute.result = { kind: "합의 취소", at: now };
+  c.status = "계약 취소";
+  c.cancelType = "C-04";
+  c.history.push({ at: now, event: "계약 취소 C-04" });
+  endContract(db, c, now).status = "프로젝트 취소";
+  notify(db, [c.clientId, c.partnerId], "N-28", "contract", c.id, now);
+}
+
+// ---------- 리뷰(06) ----------
+
+export const REVIEW_ITEMS = 4;
+const REVIEWABLE_CANCEL: CancelType[] = ["C-04", "C-05", "C-06"];
+
+/** 리뷰 자격(06 리뷰 자격 표): 완료와 C-04, C-05, C-06 취소만 허용. 분쟁은 끝날 때까지, 그 밖의 취소는 불허. */
+export const reviewable = (c: Contract) => c.status === "완료" || (c.status === "계약 취소" && c.cancelType !== null && REVIEWABLE_CANCEL.includes(c.cancelType));
+
+export const reviewDueAt = (c: Contract) => (c.endedAt == null ? null : c.endedAt + TEST_VALUES.reviewDeadlineMs);
+
+/** 내가 쓴 리뷰와 상대가 쓴 리뷰 */
+export const myReviewOf = (db: Db, contractId: string, userId: string) => db.reviews.find((r) => r.contractId === contractId && r.authorId === userId) ?? null;
+
+export type ReviewState =
+  | { kind: "write" }
+  | { kind: "waiting" }
+  /** copy는 사유 문구 ID. 진행 중처럼 사유 문구가 없으면 null(TX-H23-17만 보인다) */
+  | { kind: "blocked"; copy: "TX-H23-18" | "TX-H23-19" | "TX-H23-20" | null };
+
+/** 리뷰 작성 화면(H-23)이 보일 모습을 정한다(06 단계 1행: 리뷰 자격과 리뷰 기한 확인). */
+export function reviewState(db: Db, c: Contract, userId: string, now: number): ReviewState {
+  if (myReviewOf(db, c.id, userId)) return { kind: "waiting" };
+  if (c.status === "분쟁") return { kind: "blocked", copy: "TX-H23-19" };
+  if (c.status === "계약 취소" && !reviewable(c)) return { kind: "blocked", copy: "TX-H23-20" };
+  if (!reviewable(c)) return { kind: "blocked", copy: null };
+  const due = reviewDueAt(c);
+  if (due !== null && now > due) return { kind: "blocked", copy: "TX-H23-18" };
+  return { kind: "write" };
+}
+
+/** "리뷰 쓰기"를 보일 계약(H-24, 06 진입점과 예외 3행): 자격이 있고 기한 안이며 내가 아직 안 쓴 계약 중 기한이 가장 가까운 것 */
+export function reviewableContract(db: Db, userId: string, now: number): Contract | null {
+  return db.contracts
+    .filter((c) => (c.clientId === userId || c.partnerId === userId) && reviewState(db, c, userId, now).kind === "write")
+    .sort((a, b) => (reviewDueAt(a) ?? 0) - (reviewDueAt(b) ?? 0))[0] ?? null;
+}
+
+export interface ReviewInput { stars: number; items: number[]; text: string }
+
+const star = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 5;
+
+/** 06 흐름도: 리뷰 제출. 상대가 이미 냈으면 양쪽 동시 공개(N-31), 아니면 상대에게 독촉(N-30). 필수: 전체 별점과 항목 4개(후기는 선택, 확인 항목 B5-13). */
+export function submitReview(db: Db, actorId: string, contractId: string, input: ReviewInput, now: number, requestKey?: string) {
+  idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    requireParty(c, actorId);
+    const st = reviewState(db, c, actorId, now);
+    if (st.kind !== "write") throw new DomainError("BAD_STATE", "리뷰를 쓸 수 없음");
+    if (!star(input.stars) || input.items.length !== REVIEW_ITEMS || !input.items.every(star)) throw new DomainError("INVALID", "입력 오류: stars");
+    const other = c.clientId === actorId ? c.partnerId : c.clientId;
+    const r: Review = { id: nextId(db, "r"), contractId, authorId: actorId, targetId: other, stars: input.stars, items: input.items, text: input.text.trim(), createdAt: now, publishedAt: null, reported: false, hidden: false };
+    db.reviews.push(r);
+    const theirs = myReviewOf(db, contractId, other);
+    if (theirs) publishReviews(db, [r, theirs], now);
+    else notify(db, [other], "N-30", "contract", contractId, now);
+    return r.id;
+  });
+}
+
+/** 리뷰를 공개하고 리뷰 대상에게 알린다(N-31). */
+function publishReviews(db: Db, list: Review[], now: number) {
+  for (const r of list) {
+    r.publishedAt = now;
+    notify(db, [r.targetId], "N-31", "contract", r.contractId, now);
+  }
+}
+
+/** 06 단계 6행: 답글은 리뷰 대상이 공개된 리뷰에 한 번만 쓴다. */
+export function replyToReview(db: Db, actorId: string, reviewId: string, text: string, now: number) {
+  const r = must(db.reviews.find((x) => x.id === reviewId), "리뷰");
+  if (r.targetId !== actorId) throw new DomainError("FORBIDDEN", "리뷰 대상이 아님");
+  if (r.publishedAt === null || r.hidden) throw new DomainError("BAD_STATE", "공개된 리뷰가 아님");
+  if (r.reply) throw new DomainError("BAD_STATE", "이미 답글을 씀");
+  if (!text.trim()) throw new DomainError("INVALID", "입력 오류: text");
+  r.reply = { text: text.trim(), at: now };
+}
+
+/** 06 단계 6행: 리뷰 대상이 신고하면 운영자 검토로 보낸다(운영자 화면은 묶음 6). */
+export function reportReview(db: Db, actorId: string, reviewId: string) {
+  const r = must(db.reviews.find((x) => x.id === reviewId), "리뷰");
+  if (r.targetId !== actorId) throw new DomainError("FORBIDDEN", "리뷰 대상이 아님");
+  if (r.publishedAt === null || r.hidden) throw new DomainError("BAD_STATE", "공개된 리뷰가 아님");
+  r.reported = true;
+}
+
+/** 06 흐름도 RPT: 운영자 검토. 위반이면 가리고(HIDE), 위반이 아니면 유지한다. */
+export function moderateReview(db: Db, actorId: string, reviewId: string, decision: "위반" | "위반 아님") {
+  requireRole(db, actorId, "operator");
+  const r = must(db.reviews.find((x) => x.id === reviewId), "리뷰");
+  if (!r.reported) throw new DomainError("BAD_STATE", "신고된 리뷰가 아님");
+  r.reported = false;
+  if (decision === "위반") r.hidden = true;
+}
+
+/** 받은 리뷰 평점: 공개되고 가려지지 않은 리뷰의 전체 별점 평균(06 "평점 계산 방식은 기획에서 확정할 것"이라 단순 평균) */
+export function ratingOf(db: Db, userId: string): { avg: number; count: number } | null {
+  const list = db.reviews.filter((r) => r.targetId === userId && r.publishedAt !== null && !r.hidden);
+  if (list.length === 0) return null;
+  return { avg: list.reduce((a, r) => a + r.stars, 0) / list.length, count: list.length };
+}
+
+// ---------- 알림 설정(04 단계 5행) ----------
+
+/** 일반 알림과 마케팅 알림을 켜고 끈다. 필수 알림은 끌 수 없다. */
+export function setNotifPref(db: Db, userId: string, kind: "general" | "marketing", on: boolean) {
+  const a = getAccount(db, userId);
+  a.notifPrefs = { ...prefsOf(a), [kind]: on };
 }

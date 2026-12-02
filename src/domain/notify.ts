@@ -1,5 +1,5 @@
 // 알림함 처리(순수 함수). 정본: 기획 저장소 04_알림.md 이벤트 표의 도착 화면, 단계 표 3~4행, 예외 2~3행.
-// 도착 화면 경로는 src/app/routes.ts가 만든다. 묶음 5, 6 화면(결과물 확인, 분쟁 상세, 정산, 리뷰)은 지금 "준비 중" 안내가 받는다.
+// 도착 화면 경로는 src/app/routes.ts가 만든다.
 
 import { ROUTES } from "@/app/routes";
 import { GROUP_TEXT, NOTIFY_TEXT } from "@/copy/b4";
@@ -39,7 +39,8 @@ export function destinationOf(db: Db, me: Account, n: Notification): string {
       if (c?.cancelType === "C-03") return client ? ROUTES.applicants(pid) : ROUTES.myApplications();
       return ROUTES.contract(n.targetId);
     }
-    case "N-29": case "N-30": case "N-31": return ROUTES.reviews;
+    case "N-29": case "N-30": return ROUTES.reviewWrite(n.targetId);
+    case "N-31": return ROUTES.reviews;
     case "N-32": return ROUTES.chat(n.targetType === "contract" ? { contract: n.targetId } : { application: n.targetId });
     default: return ROUTES.home;
   }

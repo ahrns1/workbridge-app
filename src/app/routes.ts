@@ -50,9 +50,12 @@ export const ROUTES = {
   /** H-25. ended는 그 알림의 대상이 끝났을 때의 안내를 먼저 보임(H-25-c) */
   notifications: "/notifications/",
   notificationsEnded: (id: string) => q("/notifications/", { ended: id }),
-  // 묶음 5(준비 중 안내): 결과물 확인 H-20, 분쟁 상세 H-21
-  deliverable: (contractId: string) => q("/contracts/deliverable/", { id: contractId }),
+  /** H-20. confirm은 완료 승인 확인 상자를 먼저 보임(H-20-b) */
+  deliverable: (contractId: string, o: { confirm?: boolean } = {}) => q("/contracts/deliverable/", { id: contractId, confirm: o.confirm ? "1" : undefined }),
+  /** H-21 */
   dispute: (contractId: string) => q("/contracts/dispute/", { id: contractId }),
+  /** H-23. 모델에 경로가 없어 계약 단위 경로로 둠(확인 항목 B5-1) */
+  reviewWrite: (contractId: string) => q("/contracts/review/", { id: contractId }),
   // 범위 밖(준비 중 안내)
   terms: "/terms/",
   privacy: "/privacy/",
@@ -60,6 +63,8 @@ export const ROUTES = {
   settlements: "/me/settlements/",
   reviews: "/me/reviews/",
   notificationSettings: "/notifications/settings/",
+  /** H-26-b 푸시 권한 거부 안내를 먼저 보임(브라우저 알림 권한은 이번 판이 읽지 않아 주소 값으로 재현한다) */
+  notificationSettingsDenied: "/notifications/settings/?push=denied",
 } as const;
 
 /** 역할 버튼(landing.yaml ctas) */

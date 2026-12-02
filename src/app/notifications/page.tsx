@@ -1,7 +1,7 @@
 "use client";
 // H-25 알림함. 정본: screens2.yaml H-25(S2, S3, extra_copy, states, actions), 04_알림.md 이벤트 표와 단계 표 3~4행, 예외 1~3행, 하이파이 H-25-a~c.
 // 알림을 누르면 읽음으로 바꾸고 04 이벤트 표의 도착 화면으로 간다. 대상이 끝났으면 도착하지 않고 그 알림 아래에 안내와 대체 행동을 보인다(H-25-c).
-// 알림 내용 글은 모델에 없어 이번 판 전용 글이다(확인 항목 B4-1). 묶음 5, 6 화면이 도착지면 지금은 준비 중 안내가 받는다.
+// 알림 내용 글은 모델에 없어 이번 판 전용 글이다(확인 항목 B4-1).
 import { Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";

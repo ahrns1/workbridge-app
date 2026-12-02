@@ -25,11 +25,14 @@ export function ErrorSummary({ count }: { count: number }) {
   );
 }
 
-/** 금액 칸(오른쪽에 "원"). 숫자 말고 글자를 넣어도 받고, 저장할 때 숫자만 뽑는다. */
+/**
+ * 금액 칸(오른쪽에 "원"). 천 단위 쉼표를 붙여 보인다(CP-05 금액 변형, 하이파이 6.3 "1,200,000원").
+ * 숫자 말고 글자를 넣어도 받고, 값(value, onChange)에는 쉼표 없는 숫자만 둔다.
+ */
 export function MoneyInput({ id, value, onChange, invalid, label }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean; label?: string }) {
   return (
     <div className="money">
-      <input id={id} className={`in${invalid ? " is-err" : ""}`} type="text" inputMode="numeric" autoComplete="off" value={value}
+      <input id={id} className={`in${invalid ? " is-err" : ""}`} type="text" inputMode="numeric" autoComplete="off" value={value ? Number(value).toLocaleString("ko-KR") : ""}
         onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ""))} aria-invalid={invalid || undefined} aria-label={label} aria-describedby={invalid ? `${id}-e` : undefined} />
       <span className="unit" aria-hidden="true">원</span>
     </div>

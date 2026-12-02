@@ -1,5 +1,5 @@
 // 예시 데이터. 이름과 내용은 모두 지어낸 것이다(개발 참고 8절).
-// 엔진 명령을 차례로 실행해 만든다. 이번 판에 명령이 없는 상태(완료 승인 대기, 분쟁, 완료, 분쟁 뒤 계약 취소)만 직접 적는다.
+// 엔진 명령을 차례로 실행해 만든다(묶음 5부터 결과물 제출, 완료 승인, 분쟁, 분쟁 조정, 리뷰도 명령으로 만든다).
 
 import * as E from "@/domain/engine";
 import type { Db } from "@/domain/types";
@@ -40,6 +40,8 @@ export function buildSeed(now: number, set: SeedSet = "기본"): Db {
       id: a.id, email: a.email, name: a.name, role: a.role, emailVerified: true, socialLinked: false,
       profile: { category: "category" in a ? a.category : "", skills: "skills" in a ? a.skills : [], portfolioNames: a.role === "partner" ? [`${a.name} 포트폴리오.pdf`] : [] },
       createdAt: t(60),
+      // 파트너는 마케팅 수신에 동의한 것으로 둔다(N-06 추천 알림이 알림함에 남게)
+      consent: { termsAt: t(60), marketing: a.role === "partner" },
     });
   }
   const { client1: C1, client2: C2, partner1: P1, partner2: P2, partner3: P3, operator: OP } = TEST_ACCOUNTS;
@@ -124,20 +126,23 @@ export function buildSeed(now: number, set: SeedSet = "기본"): Db {
   };
   running("관리자 페이지 화면 개발", "웹 개발", P1.id, 3_000_000, 20);
   const waiting = running("상세 페이지 배너 디자인", "디자인", P2.id, 600_000, 18);
-  waiting.status = "완료 승인 대기";
-  waiting.history.push({ at: t(2), event: "결과물 제출" });
+  E.submitDeliverable(db, P2.id, waiting.id, { note: "배너 시안 3종을 전달드립니다. 확인 후 수정할 부분을 알려 주십시오.", fileNames: ["배너 시안.zip"] }, t(2)); // 완료 승인 대기
   const dispute = running("결제 연동 모듈 개발", "웹 개발", P3.id, 2_200_000, 25);
-  dispute.status = "분쟁";
-  dispute.history.push({ at: t(4), event: "분쟁 접수" });
+  E.fileDispute(db, C1.id, dispute.id, t(4)); // 분쟁
   const done = running("블로그 썸네일 템플릿 제작", "디자인", P2.id, 400_000, 40);
-  done.status = "완료";
-  done.history.push({ at: t(30), event: "완료 승인" });
-  E.getProject(db, done.projectId).status = "완료";
+  E.submitDeliverable(db, P2.id, done.id, { note: "썸네일 템플릿 파일을 전달드립니다.", fileNames: ["썸네일 템플릿.zip"] }, t(32));
+  E.approveCompletion(db, C1.id, done.id, t(30)); // 완료, 정산
+  // 양쪽 리뷰 공개와 답글(H-24-a)
+  E.submitReview(db, C1.id, done.id, { stars: 5, items: [5, 4, 5, 5], text: "요청한 형식에 맞게 빠르게 전달해 주셨습니다." }, t(29));
+  E.submitReview(db, P2.id, done.id, { stars: 4, items: [4, 5, 4, 4], text: "요구 사항이 분명해서 작업하기 수월했습니다." }, t(28));
+  E.replyToReview(db, P2.id, db.reviews.find((r) => r.authorId === C1.id && r.contractId === done.id)!.id, "좋은 평가 감사합니다.", t(27));
   const cut = running("예약 알림 메시지 기능 개발", "웹 개발", P1.id, 1_800_000, 35);
-  cut.status = "계약 취소";
-  cut.cancelType = "C-05";
-  cut.history.push({ at: t(20), event: "분쟁 접수" }, { at: t(15), event: "계약 취소 C-05" });
-  E.getProject(db, cut.projectId).status = "프로젝트 취소"; // 00 7.1 마지막 행: 진행 중 -> 프로젝트 취소(C-05)
+  E.fileDispute(db, C1.id, cut.id, t(20));
+  E.resolveDispute(db, OP.id, cut.id, { kind: "부분 정산", ratio: 60 }, t(15)); // 분쟁 조정 결과 부분 정산(C-05), 프로젝트 취소(00 7.1 마지막 행). 리뷰 기한이 지난 계약
+  // 리뷰 기한 안의 완료 계약(H-23: 양쪽 모두 아직 리뷰를 쓰지 않았다)
+  const rev = running("랜딩 페이지 문구 교정", "웹 개발", P1.id, 700_000, 12);
+  E.submitDeliverable(db, P1.id, rev.id, { note: "교정한 문구 파일을 전달드립니다.", fileNames: ["문구 교정본.docx"] }, t(5));
+  E.approveCompletion(db, C1.id, rev.id, t(3));
 
   // 관심 프로젝트, 대화
   if (openIds[1]) E.toggleFavorite(db, P1.id, openIds[1]);

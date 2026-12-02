@@ -188,8 +188,9 @@ describe("알림 도착 화면 표(04 이벤트 표)", () => {
     ["N-27", "contract", run.id, client, `/contracts/dispute/?id=${run.id}`],
     // N-28: C-03은 클라이언트 지원자 목록, 파트너 내 지원 현황. C-04~C-06은 계약서 화면(분쟁 조정 C-05 계약)
     ["N-28", "contract", cut.id, client, `/contracts/view/?id=${cut.id}`],
-    ["N-29", "contract", run.id, client, "/me/reviews/"],
-    ["N-30", "contract", run.id, partner, "/me/reviews/"],
+    // N-29, N-30은 리뷰 작성 화면(H-23), N-31은 받은 리뷰(H-24)(04 이벤트 표)
+    ["N-29", "contract", run.id, client, `/contracts/review/?id=${run.id}`],
+    ["N-30", "contract", run.id, partner, `/contracts/review/?id=${run.id}`],
     ["N-31", "contract", run.id, partner, "/me/reviews/"],
     ["N-32", "contract", run.id, partner, `/chat/?contract=${run.id}`],
     ["N-32", "application", app.id, partner, `/chat/?application=${app.id}`],

@@ -26,6 +26,8 @@ export interface Account {
   createdAt: number;
   /** 약관 동의 기록(01 단계 4행): 필수 동의 시각과 선택 약관(마케팅 수신) */
   consent?: { termsAt: number; marketing: boolean };
+  /** 알림 설정(H-26). 없으면 일반 알림은 켜짐, 마케팅 알림은 마케팅 수신 동의를 따른다(04 중요도 규칙) */
+  notifPrefs?: { general: boolean; marketing: boolean };
 }
 
 export interface Budget {
@@ -94,6 +96,20 @@ export interface Contract {
   changeRequests: { at: number; text: string }[];
   cancelType: CancelType | null;
   history: { at: number; event: string }[];
+  /** 제출한 결과물(05 단계 9행). 마지막 것이 지금 확인할 결과물이다. 파일 내용은 저장하지 않고 이름만 남긴다 */
+  deliverables?: { at: number; note: string; fileNames: string[] }[];
+  /** 결과물 수정 요청 횟수(H-20) */
+  revisionCount?: number;
+  /** 자동 완료 승인 예고(N-23)를 이미 보냈는지 */
+  autoWarned?: boolean;
+  /** 확인 기한이 지나 자동으로 완료 승인했는지(H-20-c) */
+  autoApproved?: boolean;
+  /** 분쟁 기록(H-21). result는 운영자 조정 결과 또는 합의 취소 */
+  dispute?: { by: string; at: number; from: "진행 중" | "완료 승인 대기"; result?: { kind: "재개" | "부분 정산" | "전액 환불" | "합의 취소"; at: number; ratio?: number } };
+  /** 합의 취소(C-04) 요청. 상대가 동의하면 계약 취소 */
+  mutualCancel?: { by: string; at: number } | null;
+  /** 계약이 완료 또는 계약 취소(C-04, C-05, C-06)가 된 시각. 리뷰 기한은 이때부터 센다(06 참고, 00 R-08) */
+  endedAt?: number | null;
 }
 
 export interface Payment {
@@ -102,6 +118,40 @@ export interface Payment {
   amount: number;
   result: "성공" | "실패";
   at: number;
+}
+
+/** 정산 기록(05 단계 11행). 지급 계좌는 받지 않는다(개발 참고 3절). */
+export interface Settlement {
+  id: string;
+  contractId: string;
+  partnerId: string;
+  /** 계약 금액 */
+  amount: number;
+  fee: number;
+  /** 파트너에게 지급하는 금액(수수료를 뺀 값) */
+  payout: number;
+  kind: "완료" | "C-05";
+  at: number;
+}
+
+/** 리뷰(06). 공개 전에는 상대에게 보이지 않는다. */
+export interface Review {
+  id: string;
+  contractId: string;
+  authorId: string;
+  /** 리뷰 대상(상대 당사자) */
+  targetId: string;
+  stars: number;
+  /** 역할별 평가 항목 4개의 별점 */
+  items: number[];
+  text: string;
+  createdAt: number;
+  publishedAt: number | null;
+  /** 리뷰 대상이 신고했고 운영자 검토 전인지 */
+  reported: boolean;
+  /** 운영자가 위반으로 판정해 가렸는지 */
+  hidden: boolean;
+  reply?: { text: string; at: number };
 }
 
 export interface Notification {
@@ -146,6 +196,8 @@ export interface Db {
   applications: Application[];
   contracts: Contract[];
   payments: Payment[];
+  settlements: Settlement[];
+  reviews: Review[];
   notifications: Notification[];
   messages: Message[];
   favorites: { partnerId: string; projectId: string }[];

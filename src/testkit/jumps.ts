@@ -2,7 +2,8 @@
 // 흐름 시험(tests/e2e/states.spec.ts)도 이 표를 읽어 상태마다 필수 문구가 보이는지 확인한다.
 // 묶음마다 그 묶음의 상태를 더한다. 묶음 1: 21개(H-01 6, H-11~H-13 각 2, H-02 2, H-03 7). 묶음 2: 13개(H-14 4, H-15 2, H-27 1, H-28 1, H-29 2, H-30 3).
 // 묶음 3: 14개(H-04 5, H-05 3, H-16 2, H-17 2, H-18 2). 기록이 하나도 없는 새 계정이 필요한 상태(빈 화면)는 fresh로 새 계정을 만들어 로그인한다.
-// 묶음 4: 23개(H-06 2, H-07 2, H-08 4, H-09 3, H-10 7, H-19 2, H-25 3). 모델 그림 상태 71개를 모두 재현한다.
+// 묶음 4: 23개(H-06 2, H-07 2, H-08 4, H-09 3, H-10 7, H-19 2, H-25 3). 묶음 1~4의 모델 그림 상태 71개를 모두 재현한다.
+// 묶음 5: 15개(H-20 3, H-21 2, H-22 1, H-23 4, H-24 3, H-26 2). 누계 86개.
 
 import { ROUTES } from "@/app/routes";
 import * as E from "@/domain/engine";
@@ -202,4 +203,41 @@ JUMPS.push(
     const n = db.notifications.find((x) => x.userId === P1 && x.eventId === "N-06" && targetEnded(db, x));
     return ROUTES.notificationsEnded(n?.id ?? "없음");
   }, expect: ["TX-H25-01", "TX-H25-05", "TX-H25-06"] },
+);
+
+// ---------- 묶음 5 ----------
+
+const REV = "랜딩 페이지 문구 교정"; // 완료, 리뷰 기한 안, 양쪽 모두 리뷰 전(클라이언트 C1, 파트너 P1)
+
+/** 리뷰 쓰기 화면에 쓸 계약 */
+const reviewPath = (title: string) => (db: Db) => ROUTES.reviewWrite(contractOf(db, title).id);
+const reviewOf = (db: Db, author: string, title: string) => db.reviews.find((r) => r.authorId === author && r.contractId === contractOf(db, title).id)!;
+
+JUMPS.push(
+  { id: "H-20-a", account: "client1", path: onContract(WAIT, ROUTES.deliverable), expect: ["TX-H20-01", "TX-H20-02", "TX-H20-03", "TX-H20-04", "TX-H20-05", "TX-H20-06", "TX-H20-07", "TX-H20-08", "TX-H20-09"] },
+  { id: "H-20-b", account: "client1", path: onContract(WAIT, (id) => ROUTES.deliverable(id, { confirm: true })), expect: ["TX-H20-10", "TX-H20-11", "TX-H20-12", "TX-H20-13"] },
+  // 확인 기한 경과: 자동 완료 승인을 한 뒤의 안내(05 예외 9행)
+  { id: "H-20-c", account: "client1", prepare: (db, now) => { E.applyDeadlines(db, now + 8 * DAY); }, path: onContract(WAIT, ROUTES.deliverable), expect: ["TX-H20-01", "TX-H20-02", "TX-H20-14"] },
+  { id: "H-21-a", account: "client1", path: onContract(DISPUTE, ROUTES.dispute), expect: ["TX-H21-01", "TX-H21-02", "TX-H21-03", "TX-H21-04", "TX-H21-05", "TX-H21-06", "TX-H21-07"] },
+  { id: "H-21-b", account: "client1", path: onContract(CUT, ROUTES.dispute), expect: ["TX-H21-01", "TX-H21-12", "TX-H21-08", "TX-H21-10", "TX-H21-07"] },
+  { id: "H-22-a", account: "partner2", path: fixed(ROUTES.settlements), expect: ["TX-H22-01", "TX-H22-02", "TX-H22-03", "TX-H22-04", "TX-H22-05", "TX-H22-06"] },
+  { id: "H-23-a", account: "client1", path: reviewPath(REV), expect: ["TX-H23-01", "TX-H23-02", "TX-H23-03", "TX-H23-04", "TX-H23-09", "TX-H23-10", "TX-H23-11", "TX-H23-12", "TX-H23-05", "TX-H23-06", "TX-H23-07", "TX-H23-08"] },
+  { id: "H-23-b", account: "partner1", path: reviewPath(REV), expect: ["TX-H23-01", "TX-H23-03", "TX-H23-13", "TX-H23-14", "TX-H23-15", "TX-H23-16", "TX-H23-07", "TX-H23-08"] },
+  // 작성 불가: 리뷰 기한이 지난 계약(분쟁 조정 C-05)
+  { id: "H-23-c", account: "client1", path: reviewPath(CUT), expect: ["TX-H23-01", "TX-H23-17", "TX-H23-18", "TX-CM-10"] },
+  // 상대 기다림: 내가 먼저 제출한 뒤
+  { id: "H-23-d", account: "client1", prepare: (db, now) => { E.submitReview(db, C1, contractOf(db, REV).id, { stars: 4, items: [4, 4, 4, 4], text: "" }, now); }, path: reviewPath(REV), expect: ["TX-H23-01", "TX-H23-21"] },
+  // 양쪽 공개와 답글: 예시 데이터의 완료 계약(파트너 P2가 받은 리뷰와 내 답글). 리뷰 쓰기 버튼은 쓸 계약이 있는 사람에게만 보인다
+  { id: "H-24-a", account: "partner2", path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-02", "TX-H24-06", "TX-H24-05"] },
+  { id: "H-24-b", account: null, fresh: "partner", path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-02", "TX-H24-07"] },
+  // 가려진 리뷰: 클라이언트가 쓴 리뷰를 파트너가 신고하고 운영자가 위반으로 판정했다
+  { id: "H-24-c", account: "partner1", prepare: (db, now) => {
+    const c = contractOf(db, REV).id;
+    E.submitReview(db, C1, c, { stars: 2, items: [2, 2, 2, 2], text: "불친절했습니다." }, now);
+    E.submitReview(db, P1, c, { stars: 5, items: [5, 5, 5, 5], text: "감사합니다." }, now);
+    E.reportReview(db, P1, reviewOf(db, C1, REV).id);
+    E.moderateReview(db, OP, reviewOf(db, C1, REV).id, "위반");
+  }, path: fixed(ROUTES.reviews), expect: ["TX-H24-01", "TX-H24-08"] },
+  { id: "H-26-a", account: "client1", path: fixed(ROUTES.notificationSettings), expect: ["TX-H26-01", "TX-H26-02", "TX-H26-03", "TX-H26-04", "TX-H26-05"] },
+  { id: "H-26-b", account: "client1", path: fixed(ROUTES.notificationSettingsDenied), expect: ["TX-H26-01", "TX-H26-06", "TX-H26-03"] },
 );

@@ -165,18 +165,14 @@ test("알림 누르기: 새 지원자 묶음은 지원자 목록으로, 읽음 �
   await expect(vis(page, "ended-box")).toBeVisible();
   await press(page, "same-category");
   await expect(page).toHaveURL(/\/projects\/\?category=/);
-  // 준비 중 도착지(결과물 확인)와 일반 도착지(계약서)
+  // 결과물 확인 도착지(묶음 5에서 실제 화면이 됐다)
   await jump(page, "H-10-d");
   await press(page, "review-deliverable");
-  await expect(page.getByTestId("preparing")).toBeVisible();
+  await expect(page).toHaveURL(/contracts\/deliverable/);
+  await expect(page.locator('[data-copy="TX-H20-08"]:visible').first()).toBeVisible();
 });
 
-test("진행 화면의 준비 중 버튼과 로그인하지 않은 접근", async ({ page }) => {
-  await jump(page, "H-10-a");
-  await press(page, "submit-deliverable");
-  await expect(page.getByTestId("later-note")).toBeVisible();
-  await press(page, "dispute");
-  await expect(page.getByTestId("later-note")).toBeVisible();
+test("로그인하지 않은 접근은 로그인 유도로", async ({ page }) => {
   // 로그아웃 뒤 알림함은 로그인 유도로
   await jump(page, "H-01-a");
   await page.goto("/notifications/");

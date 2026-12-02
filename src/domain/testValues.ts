@@ -9,6 +9,12 @@ export const TEST_VALUES = {
   signDeadlineMs: 7 * DAY,
   /** 결제 기한: 양측 서명이 끝난 시각부터 */
   paymentDeadlineMs: 3 * DAY,
+  /** 확인 기한: 결과물 제출 시각부터. 지나면 자동 완료 승인(05 예외 9행, 길이는 "기획에서 확정할 것") */
+  confirmDeadlineMs: 7 * DAY,
+  /** 자동 완료 승인 예고(N-23)를 보내는 시점: 확인 기한 이 시간 전 */
+  confirmWarnMs: 1 * DAY,
+  /** 리뷰 기한: 완료 또는 계약 취소(C-04~C-06) 시각부터(06, 길이는 "기획에서 확정할 것") */
+  reviewDeadlineMs: 14 * DAY,
   /** 수수료: 0원 */
   feeRate: 0,
   /** 인증 메일과 비밀번호 재설정 메일의 유효 기간 */
