@@ -9,7 +9,7 @@ import { ROUTES } from "@/app/routes";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { TEST_ACCOUNTS, type SeedSet } from "@/data/seed";
-import { JUMPS, type Jump } from "./jumps";
+import { JUMPS, createFresh, type Jump } from "./jumps";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -117,7 +117,8 @@ function StateJumps() {
   const go = (j: Jump) => {
     R.resetData(j.seed ?? "기본");
     if (j.prepare) R.mutate((db, now) => j.prepare!(db, now));
-    if (j.account) R.loginAs(TEST_ACCOUNTS[j.account].id);
+    if (j.fresh) R.loginAs(R.mutate((db, now) => createFresh(db, j.fresh!, now)));
+    else if (j.account) R.loginAs(TEST_ACCOUNTS[j.account].id);
     else R.logout();
     router.push(j.path(R.read()));
   };

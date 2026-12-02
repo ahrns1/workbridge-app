@@ -65,13 +65,14 @@ const TONE: Record<string, Tone> = {
 };
 const TONE_ICON = { accent: CircleDot, attention: Clock, success: CircleCheck, danger: TriangleAlert, neutral: CircleMinus };
 
-export function Badge({ status, prefix }: { status: string; prefix?: string }) {
+/** copy를 주면 하이파이 문구(예: TX-H16-05 "프로젝트: 모집 중")를 그대로 보이고 data-copy를 단다. */
+export function Badge({ status, prefix, copy }: { status: string; prefix?: string; copy?: string }) {
   const tone = TONE[status] ?? "neutral";
   const Icon = TONE_ICON[tone];
   return (
-    <span className={`badge r-${tone}`} data-status={status}>
+    <span className={`badge r-${tone}`} data-status={status} data-copy={copy}>
       <Icon className="ic" aria-hidden="true" />
-      {prefix ? `${prefix}: ${status}` : status}
+      {copy ? t(copy) : prefix ? `${prefix}: ${status}` : status}
     </span>
   );
 }
@@ -367,11 +368,11 @@ export function LandingCard({ p, applicants, today, expanded }: { p: Project; ap
 }
 
 /** 프로젝트 찾기 카드(screens.yaml H-02 S5, 하이파이 .pcard). 프로젝트 상세 S6도 같은 부품을 쓴다. */
-export function ProjectCard({ p }: { p: Project }) {
+export function ProjectCard({ p, badge }: { p: Project; badge?: ReactNode }) {
   const budget = budgetValue(p.budget);
   return (
     <Link className="pcard" href={ROUTES.project(p.id)} data-testid="pcard">
-      <Badge status="모집 중" />
+      {badge ?? <Badge status="모집 중" />}
       <h3 className="pc-t">{p.title}</h3>
       <span className="ph meta">{p.category}</span>
       <dl className="pc-m">

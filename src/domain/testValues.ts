@@ -15,6 +15,11 @@ export const TEST_VALUES = {
   mailValidMs: 1 * DAY,
   /** 메일 다시 보내기 간격(01 예외 2행, 비밀번호 찾기 절 예외 2행) */
   resendGapMs: 60 * 1000,
+  /** 지원 메시지 최대 글자 수(모델 TX-H05-10의 [최대 글자 수] 자리, 확인 항목 B3-5) */
+  messageMaxChars: 1000,
+  /** 참고 파일 허용 형식과 크기(02 단계 표 2행의 형식과 크기 확인, 값은 문서에 없음, 확인 항목 B3-7). 파일 내용은 저장하지 않고 이름만 남긴다 */
+  fileExts: ["pdf", "png", "jpg", "jpeg", "zip", "docx"],
+  fileMaxBytes: 5 * 1024 * 1024,
 } as const;
 
 export const TEST_VALUES_LABEL = "시험용 값: 정책 아님";

@@ -154,6 +154,42 @@ export function deleteProjectDraft(db: Db, actorId: string, projectId: string) {
   db.projects = db.projects.filter((x) => x.id !== projectId);
 }
 
+/** 02 예외 "공개 뒤 수정": 핵심 조건은 예산과 기간이다(N-05 대상). */
+const coreOf = (p: { budget: Project["budget"]; period: string }) => JSON.stringify([p.budget.kind, p.budget.min ?? null, p.budget.max ?? null, p.period.trim()]);
+
+/**
+ * 02 예외 "클라이언트가 공개 뒤 프로젝트를 수정한다": 모집 중일 때만 수정한다. 유효한 지원자가 있고 핵심 조건(예산, 기간)이 바뀌면
+ * 그 지원자에게 N-05를 보낸다. 핵심 조건이 아닌 항목만 바뀌면 알리지 않는다. 등록 검수는 다시 거치지 않는다(기획에서 확정할 것, 이번 판 가정).
+ */
+export function editOpenProject(db: Db, actorId: string, projectId: string, input: ProjectInput, now: number) {
+  const p = getProject(db, projectId);
+  requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["모집 중"] as const, "프로젝트");
+  const today = ymdOf(now);
+  const bad = ([1, 2, 3] as const).flatMap((s) => validateProjectStep(input, s, today));
+  if (bad.length) throw new DomainError("INVALID", `입력 오류: ${bad.join(", ")}`);
+  const core = coreOf(p) !== coreOf(input);
+  Object.assign(p, input, { updatedAt: now });
+  if (core) notify(db, validApplications(db, p.id).map((a) => a.partnerId), "N-05", "project", p.id, now);
+}
+
+const ymdOf = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** 02 단계 표 2행: 파일 형식과 크기 확인. 통과하면 null, 아니면 이유(시험용 값, 확인 항목 B3-7). */
+export function validateUpload(name: string, size: number): null | "형식" | "크기" {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (!(TEST_VALUES.fileExts as readonly string[]).includes(ext)) return "형식";
+  return size > TEST_VALUES.fileMaxBytes ? "크기" : null;
+}
+
+/** R-01: 다시 들어왔을 때 이어 쓰기를 물을 임시 저장 프로젝트(가장 최근 것). 없으면 null. */
+export function latestProjectDraft(db: Db, clientId: string): Project | null {
+  return db.projects.filter((p) => p.clientId === clientId && p.status === "임시 저장").sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+}
+
 /** 00 7.1: 운영자 등록 검수(이번 판은 테스트 도구가 대신한다). */
 export function reviewProject(db: Db, actorId: string, projectId: string, decision: "통과" | "보완 요청" | "반려", note: string, now: number) {
   requireRole(db, actorId, "operator");
@@ -218,7 +254,7 @@ export interface ApplicationInput { proposedAmount: number | null; period: strin
 export function validateApplication(input: Partial<ApplicationInput>): (keyof ApplicationInput)[] {
   const bad: (keyof ApplicationInput)[] = [];
   if (!input.period?.trim()) bad.push("period");
-  if (!input.message?.trim()) bad.push("message");
+  if (!input.message?.trim() || input.message.length > TEST_VALUES.messageMaxChars) bad.push("message");
   return bad;
 }
 
@@ -275,6 +311,15 @@ export function toggleFavorite(db: Db, actorId: string, projectId: string): bool
   if (i >= 0) { db.favorites.splice(i, 1); return false; }
   db.favorites.push({ partnerId: actorId, projectId });
   return true;
+}
+
+/** 관심 프로젝트 저장과 해제(03 흐름도). 이미 그 상태면 아무것도 바꾸지 않는다(다른 탭이 먼저 바꿔도 뒤집히지 않게). */
+export function setFavorite(db: Db, actorId: string, projectId: string, on: boolean) {
+  requireRole(db, actorId, "partner");
+  getProject(db, projectId);
+  const has = db.favorites.some((f) => f.partnerId === actorId && f.projectId === projectId);
+  if (on && !has) db.favorites.push({ partnerId: actorId, projectId });
+  if (!on && has) db.favorites = db.favorites.filter((f) => !(f.partnerId === actorId && f.projectId === projectId));
 }
 
 // ---------- 선정과 계약(05) ----------

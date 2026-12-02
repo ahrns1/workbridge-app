@@ -1,7 +1,7 @@
 // 화면 표시와 목록 처리 함수(순수 함수). 묶음 1: HOME 모집 카드, 프로젝트 찾기, 프로젝트 상세.
 // 글 모양의 정본: 하이파이 모델(screens.yaml)과 landing.yaml. 이 파일은 값을 자리표시에 채우는 방법만 정한다.
 
-import type { Account, Budget, Project } from "./types";
+import type { Account, Application, Budget, Project } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -137,3 +137,95 @@ export const isPublic = (p: Project) => !["임시 저장", "검수 중", "보완
  * 가입의 파트너 분야(묶음 2)와 프로젝트 등록(묶음 3)이 같이 쓴다.
  */
 export const CATEGORIES = ["웹 개발", "디자인", "영상", "기타"] as const;
+
+// ---------- 묶음 3: 프로젝트 등록 입력, 내 프로젝트, 관심 프로젝트, 내 지원 현황 ----------
+
+/** 근무 방식 선택지. 모델에 목록이 없어 예시 데이터의 값에 "혼합"을 더했다(확인 항목 B3-3). */
+export const WORK_MODES = ["원격", "상주", "혼합"] as const;
+
+/** 금액 입력 글에서 숫자만 뽑는다. 숫자가 없으면 null */
+export function parseMoney(text: string): number | null {
+  const d = text.replace(/\D/g, "");
+  return d ? Number(d) : null;
+}
+
+/** 필요 기술 입력 글(쉼표로 나눈다, 확인 항목 B3-6)을 목록으로. 빈 칸과 같은 값은 뺀다. */
+export function parseSkills(text: string): string[] {
+  return [...new Set(text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))];
+}
+
+/** 프로젝트 등록 입력칸의 글 상태 */
+export interface ProjectForm {
+  title: string; category: string; workType: "외주" | "상주" | ""; description: string; skillsText: string; fileNames: string[];
+  budgetKind: "fixed" | "range"; budgetMin: string; budgetMax: string; period: string; workMode: string; recruitDeadline: string;
+}
+
+export const EMPTY_FORM: ProjectForm = {
+  title: "", category: "", workType: "", description: "", skillsText: "", fileNames: [],
+  budgetKind: "fixed", budgetMin: "", budgetMax: "", period: "", workMode: "", recruitDeadline: "",
+};
+
+export function formOf(p: Project): ProjectForm {
+  return {
+    title: p.title, category: p.category, workType: p.workType, description: p.description, skillsText: p.skills.join(", "),
+    fileNames: [...p.fileNames], budgetKind: p.budget.kind === "range" ? "range" : "fixed",
+    budgetMin: p.budget.min != null ? String(p.budget.min) : "", budgetMax: p.budget.max != null ? String(p.budget.max) : "",
+    period: p.period, workMode: p.workMode, recruitDeadline: p.recruitDeadline,
+  };
+}
+
+/**
+ * 입력 글을 예산 기록으로. 예산은 필수인지 미확정이라([미확정 예산 필수]) 비워 두면 "예산 협의"(none)다.
+ * 범위에서 최소만 있거나 최소가 최대보다 크면 null(입력 오류)을 돌려준다.
+ */
+export function budgetOf(f: Pick<ProjectForm, "budgetKind" | "budgetMin" | "budgetMax">): Budget | null {
+  const min = parseMoney(f.budgetMin);
+  if (f.budgetKind === "fixed") return min == null ? { kind: "none" } : { kind: "fixed", min };
+  const max = parseMoney(f.budgetMax);
+  if (min == null && max == null) return { kind: "none" };
+  if (min == null || max == null || min > max) return null;
+  return { kind: "range", min, max };
+}
+
+/** 입력 글을 저장할 값으로(예산이 잘못이면 예산만 "협의"로 두고 호출하는 쪽이 오류를 보인다) */
+export function inputOf(f: ProjectForm): Omit<Project, "id" | "clientId" | "status" | "reviewNote" | "createdAt" | "updatedAt"> {
+  return {
+    title: f.title.trim(), category: f.category, workType: f.workType, description: f.description.trim(), skills: parseSkills(f.skillsText),
+    fileNames: f.fileNames, budget: budgetOf(f) ?? { kind: "none" }, period: f.period.trim(), workMode: f.workMode, recruitDeadline: f.recruitDeadline,
+  };
+}
+
+/** 입력 글이 하나라도 있는가(없으면 임시 저장 기록을 만들지 않는다) */
+export const formTouched = (f: ProjectForm) =>
+  Boolean(f.title.trim() || f.category || f.workType || f.description.trim() || f.skillsText.trim() || f.fileNames.length || f.budgetMin || f.budgetMax || f.period.trim() || f.workMode || f.recruitDeadline);
+
+/** H-16 상태 필터: 그림의 4개. 그 밖의 상태(임시 저장, 모집 마감 등)는 "전체"에만 보인다(확인 항목 B3-9). */
+export const PROJECT_FILTERS = ["모집 중", "검수 중", "보완 요청", "반려"] as const;
+
+export function myProjects(projects: Project[], clientId: string, filter: string): Project[] {
+  return projects
+    .filter((p) => p.clientId === clientId && (!filter || p.status === filter))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** H-17: 내 관심 프로젝트(저장한 순서의 반대, 최근 것이 위) */
+export function favoriteProjects(projects: Project[], favorites: { partnerId: string; projectId: string }[], partnerId: string): Project[] {
+  return favorites
+    .filter((f) => f.partnerId === partnerId)
+    .map((f) => projects.find((p) => p.id === f.projectId))
+    .filter((p): p is Project => !!p)
+    .reverse();
+}
+
+/** H-18 상태 필터: 그림의 5개. 그 밖의 상태는 "전체"에 보이고, 그 상태의 지원이 있을 때만 필터에도 더한다(확인 항목 B3-9). */
+export const APPLICATION_FILTERS = ["임시 저장", "제출됨", "선정", "미선정", "지원 종료"] as const;
+export const OTHER_APPLICATION_STATUSES = ["계약 성립", "계약 불성립", "지원 취소"] as const;
+
+export interface ApplicationRow { application: Application; project: Project | null }
+
+export function myApplications(db: { applications: Application[]; projects: Project[] }, partnerId: string, filter: string): ApplicationRow[] {
+  return db.applications
+    .filter((a) => a.partnerId === partnerId && (!filter || a.status === filter))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((application) => ({ application, project: db.projects.find((p) => p.id === application.projectId) ?? null }));
+}

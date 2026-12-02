@@ -26,9 +26,15 @@ export const ROUTES = {
   login: (next?: string, email?: string) => q("/login/", { next, email }),
   passwordForgot: (p: { email?: string; sent?: string } = {}) => q("/password/forgot/", p),
   passwordReset: (p: { token?: string; done?: string }) => q("/password/reset/", p),
-  newProject: (id?: string) => q("/projects/new/", { step: "1", id }),
+  /** H-04. step는 1~3, preview는 미리보기, check는 입력 검사를 먼저 보임(H-04-d), busy는 제출 처리 중 표시(H-04-e) */
+  newProject: (id?: string, o: { step?: number; preview?: boolean; check?: boolean; busy?: boolean } = {}) =>
+    q("/projects/new/", { step: String(o.step ?? 1), id, preview: o.preview ? "1" : undefined, check: o.check ? "1" : undefined, busy: o.busy ? "1" : undefined }),
   myProjects: "/me/projects/",
-  apply: (projectId: string) => q("/projects/apply/", { id: projectId }),
+  /** 등록 제출 직후: 내 프로젝트 목록에 TX-H04-35를 보인다 */
+  myProjectsSubmitted: "/me/projects/?submitted=1",
+  /** H-05. check는 입력 검사를 먼저 보임(H-05-b), busy는 제출 처리 중 표시(H-05-c) */
+  apply: (projectId: string, o: { check?: boolean; busy?: boolean } = {}) =>
+    q("/projects/apply/", { id: projectId, check: o.check ? "1" : undefined, busy: o.busy ? "1" : undefined }),
   favorites: "/me/favorites/",
   myApplications: (applicationId?: string) => q("/me/applications/", { id: applicationId }),
   applicants: (projectId: string) => q("/projects/applicants/", { id: projectId }),
