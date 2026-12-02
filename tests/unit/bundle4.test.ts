@@ -183,6 +183,8 @@ describe("알림 도착 화면 표(04 이벤트 표)", () => {
     ["N-22", "contract", run.id, partner, `/contracts/progress/?id=${run.id}`],
     ["N-23", "contract", run.id, client, `/contracts/deliverable/?id=${run.id}`],
     ["N-24", "contract", run.id, partner, `/contracts/progress/?id=${run.id}`],
+    // N-38: 결정 K8(2026-12-02)로 더한 합의 취소 요청 알림
+    ["N-38", "contract", run.id, partner, `/contracts/progress/?id=${run.id}`],
     ["N-25", "contract", run.id, partner, "/me/settlements/"],
     ["N-26", "contract", run.id, partner, `/contracts/dispute/?id=${run.id}`],
     ["N-27", "contract", run.id, client, `/contracts/dispute/?id=${run.id}`],
@@ -214,8 +216,8 @@ describe("알림 도착 화면 표(04 이벤트 표)", () => {
   it("모델에 없는 이벤트는 HOME", () => {
     expect(destinationOf(db, client, mk("N-99", "account", client.id))).toBe("/");
   });
-  it("04 이벤트 표 37행 모두 알림 내용 글이 있다", () => {
-    const ids = Array.from({ length: 37 }, (_, i) => `N-${String(i + 1).padStart(2, "0")}`);
+  it("04 이벤트 표 38행 모두 알림 내용 글이 있다", () => {
+    const ids = Array.from({ length: 38 }, (_, i) => `N-${String(i + 1).padStart(2, "0")}`);
     expect(Object.keys(NOTIFY_TEXT).sort()).toEqual(ids);
     for (const id of ids) expect(CASES.some(([ev]) => ev === id), `도착 표에 ${id}`).toBe(true);
   });

@@ -6,14 +6,15 @@ import { Info, Star, TriangleAlert } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ROUTES } from "@/app/routes";
-import { Blocked, Btn, Confirm, Header, Pending, Screen, Tx, t } from "@/components/ui";
+import { Blocked, Btn, Confirm, Header, Screen, Tx, t } from "@/components/ui";
 import { ErrorSummary } from "@/components/form";
 import { useConfirmFocus, useRequireLogin, useRun } from "@/components/b4";
 import { B5, PROFANITY } from "@/copy/b5";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
-import { maskName } from "@/domain/display";
+import { maskName, ymd } from "@/domain/display";
 import * as E from "@/domain/engine";
+import { DAY_MS, TEST_VALUES } from "@/domain/testValues";
 
 const CLIENT_ITEMS = ["TX-H23-09", "TX-H23-10", "TX-H23-11", "TX-H23-12"];
 const PARTNER_ITEMS = ["TX-H23-13", "TX-H23-14", "TX-H23-15", "TX-H23-16"];
@@ -65,7 +66,7 @@ function View() {
     <section className="sec" data-section="S2">
       <h2 className="t-h1" data-copy="TX-H23-01">{t("TX-H23-01")}</h2>
       <div className="sumrow"><span className="strong" data-testid="project-title">{p?.title}</span><span className="meta">{maskName(other?.name ?? "")}</span></div>
-      <dl className="kvs c1"><div className="kv"><dt data-copy="TX-H23-02">{t("TX-H23-02")}</dt><dd><Pending id="리뷰 기한" /></dd></div></dl>
+      <dl className="kvs c1"><div className="kv"><dt data-copy="TX-H23-02">{t("TX-H23-02")}</dt><dd data-testid="review-due">{(() => { const due = E.reviewDueAt(c); return due === null ? "-" : B5.reviewDue.replace("{date}", ymd(due)).replace("{n}", String(TEST_VALUES.reviewDeadlineMs / DAY_MS)); })()}</dd></div></dl>
     </section>
   );
 

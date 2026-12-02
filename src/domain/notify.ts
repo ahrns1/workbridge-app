@@ -29,7 +29,7 @@ export function destinationOf(db: Db, me: Account, n: Notification): string {
     case "N-13": case "N-15": case "N-34": return ROUTES.contract(n.targetId);
     case "N-14": case "N-33": case "N-35": return ROUTES.myApplications();
     case "N-17": case "N-36": return client ? ROUTES.applicants(pid) : ROUTES.myApplications();
-    case "N-18": case "N-20": case "N-22": case "N-24": return ROUTES.progress(n.targetId);
+    case "N-18": case "N-20": case "N-22": case "N-24": case "N-38": return ROUTES.progress(n.targetId);
     case "N-19": case "N-37": return ROUTES.pay(n.targetId);
     case "N-21": case "N-23": return ROUTES.deliverable(n.targetId);
     case "N-25": return ROUTES.settlements;
@@ -67,7 +67,7 @@ export function targetEnded(db: Db, n: Notification): boolean {
       const a = db.applications.find((x) => x.id === n.targetId)!;
       return a.status === "지원 취소" || a.status === "지원 종료" || p.status === "프로젝트 취소";
     }
-    case "N-13": case "N-15": case "N-34": case "N-37": case "N-19":
+    case "N-13": case "N-15": case "N-34": case "N-37": case "N-19": case "N-38":
       return db.contracts.find((c) => c.id === n.targetId)!.status === "계약 취소";
     default: return false;
   }

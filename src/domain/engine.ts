@@ -731,6 +731,12 @@ export function linkSocial(db: Db, email: string) {
 // ---------- 결과물, 완료 승인, 정산(05 단계 9~11행) ----------
 
 /** 마지막 결과물 제출 시각. 확인 기한은 이때부터 센다. */
+/** 확인 기한 시각(결과물 제출 또는 분쟁 재개 시각 + 7일, 결정 K9). 제출 기록이 없으면 undefined */
+export const confirmDueAt = (c: Contract): number | undefined => {
+  const at = submittedAtOf(c);
+  return at === undefined ? undefined : at + TEST_VALUES.confirmDeadlineMs;
+};
+
 export const submittedAtOf = (c: Contract): number | undefined => {
   const at = c.deliverables?.at(-1)?.at ?? [...c.history].reverse().find((h) => h.event === "결과물 제출")?.at;
   // 분쟁 재개로 돌아온 계약은 재개 시각부터 확인 기한을 다시 센다
@@ -854,7 +860,7 @@ export function resolveDispute(db: Db, actorId: string, contractId: string, resu
   notify(db, [c.clientId, c.partnerId], "N-28", "contract", c.id, now);
 }
 
-/** 한쪽 당사자가 합의 취소(C-04)를 요청한다. ratio는 파트너 몫 비율(0~100 정수, 05 정본 "합의한 비율로 정산과 환불"). 알림 이벤트 표에 요청 알림이 없어 알림은 보내지 않는다(확인 항목 B5-9). */
+/** 한쪽 당사자가 합의 취소(C-04)를 요청한다. ratio는 파트너 몫 비율(0~100 정수, 05 정본 "합의한 비율로 정산과 환불"). 상대 당사자에게 요청을 알린다(N-38, 2026-12-02 사용자 결정 K8, 04 표). */
 export function requestMutualCancel(db: Db, actorId: string, contractId: string, ratio: number, now: number) {
   if (!(Number.isInteger(ratio) && ratio >= 0 && ratio <= 100)) throw new DomainError("INVALID", "입력 오류: ratio");
   const c = getContract(db, contractId);
@@ -866,6 +872,7 @@ export function requestMutualCancel(db: Db, actorId: string, contractId: string,
   }
   c.mutualCancel = { by: actorId, at: now, ratio };
   c.history.push({ at: now, event: "합의 취소 요청" });
+  notify(db, [actorId === c.clientId ? c.partnerId : c.clientId], "N-38", "contract", c.id, now);
 }
 
 /** 요청받은 쪽이 답한다. 동의하면 계약 취소(C-04, N-28), 거절하면 요청만 지운다. 동의하면 요청한 비율로 정산 기록을 남긴다(0이면 없음). */

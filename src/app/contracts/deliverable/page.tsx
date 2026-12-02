@@ -12,6 +12,7 @@ import { B5 } from "@/copy/b5";
 import { useDb } from "@/data/useStore";
 import { ymd } from "@/domain/display";
 import * as E from "@/domain/engine";
+import { DAY_MS, TEST_VALUES } from "@/domain/testValues";
 
 type Ask = "approve" | "revise";
 
@@ -58,7 +59,7 @@ function View() {
   const head = (
     <>
       <dl className="kvs c1">
-        <div className="kv"><dt data-copy="TX-H20-05">{t("TX-H20-05")}</dt><dd><Pending id="확인 기한" /></dd></div>
+        <div className="kv"><dt data-copy="TX-H20-05">{t("TX-H20-05")}</dt><dd data-testid="confirm-due">{(() => { const due = E.confirmDueAt(c); return due === undefined ? "-" : B5.confirmDue.replace("{date}", ymd(due)).replace("{n}", String(TEST_VALUES.confirmDeadlineMs / DAY_MS)); })()}</dd></div>
         <div className="kv"><dt data-copy="TX-H20-07">{t("TX-H20-07")}</dt><dd><Pending id="수정 횟수" /> <span data-testid="revision-count">{B5.revisionCount.replace("{n}", String(c.revisionCount ?? 0))}</span></dd></div>
       </dl>
       {auto ? <p className="note" data-copy="TX-H20-14" data-testid="auto-approved">{t("TX-H20-14")}</p> : <p className="note" data-copy="TX-H20-06">{t("TX-H20-06")}</p>}

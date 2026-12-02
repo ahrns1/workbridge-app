@@ -431,3 +431,33 @@ describe("분쟁 재개: 접수 때 상태로 돌아간다", () => {
     expect(E.submittedAtOf(E.getContract(db, c))).toBe(NOW + 5 * DAY);
   });
 });
+
+describe("결정 K8, K9 (2026-12-02)", () => {
+  const notes = (db: Db, ev: string) => db.notifications.filter((n) => n.eventId === ev).map((n) => n.userId);
+
+  it("K8: 합의 취소 요청은 상대 당사자에게만 N-38을 보내고, 도착 화면은 프로젝트 진행 화면이다", () => {
+    const { db, c } = running();
+    E.requestMutualCancel(db, C1, c, 60, NOW);
+    expect(notes(db, "N-38")).toEqual([P1]);
+    const n = db.notifications.find((x) => x.eventId === "N-38")!;
+    expect(destinationOf(db, db.accounts.find((a) => a.id === P1)!, n)).toBe(`/contracts/progress/?id=${c}`);
+    // 같은 사람이 다시 요청하면 알림을 또 보내지 않는다
+    E.requestMutualCancel(db, C1, c, 60, NOW);
+    expect(notes(db, "N-38")).toEqual([P1]);
+  });
+
+  it("K8: 파트너가 요청하면 클라이언트가 N-38을 받는다", () => {
+    const { db, c } = running();
+    E.requestMutualCancel(db, P1, c, 30, NOW);
+    expect(notes(db, "N-38")).toEqual([C1]);
+  });
+
+  it("K9: 확인 기한은 제출 시각 + 7일, 리뷰 기한은 끝난 시각 + 14일이다", () => {
+    expect(TEST_VALUES.confirmDeadlineMs).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(TEST_VALUES.reviewDeadlineMs).toBe(14 * 24 * 60 * 60 * 1000);
+    const { db, c } = running();
+    expect(E.confirmDueAt(E.getContract(db, c))).toBeUndefined();
+    E.submitDeliverable(db, P1, c, { note: "결과물", fileNames: [] }, NOW);
+    expect(E.confirmDueAt(E.getContract(db, c))).toBe(NOW + TEST_VALUES.confirmDeadlineMs);
+  });
+});
