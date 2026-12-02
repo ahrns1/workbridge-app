@@ -19,13 +19,12 @@ import type { Account, Application, Project } from "@/domain/types";
 
 interface FormState { amount: string; period: string; message: string; portfolio: string[] }
 
-// 새 지원서는 첫 포트폴리오를 고른 상태로 연다(하이파이 H-05-a, b, c 그림. 모델 글에 기본 선택 규칙이 없어 그림을 따른다, 대조 다-3).
-const formOf = (a: Application | null, def: string[]): FormState => ({
-  amount: a?.proposedAmount != null ? String(a.proposedAmount) : "", period: a?.period ?? "", message: a?.message ?? "", portfolio: a ? a.portfolioNames : def,
+// 새 지원서는 포트폴리오를 고르지 않은 상태로 연다. 지원자가 고르지 않은 자료를 상대에게 보내지 않는다(2026-12-02 사용자 결정, 하이파이 H-05 그림을 고친다).
+const formOf = (a: Application | null): FormState => ({
+  amount: a?.proposedAmount != null ? String(a.proposedAmount) : "", period: a?.period ?? "", message: a?.message ?? "", portfolio: a?.portfolioNames ?? [],
 });
 const inputOf = (f: FormState) => ({ proposedAmount: parseMoney(f.amount), period: f.period.trim(), message: f.message, portfolioNames: f.portfolio });
-// 기본 선택만 있고 손대지 않은 지원서는 저장하지 않는다.
-const touched = (f: FormState, def: string[]) => Boolean(f.amount || f.period.trim() || f.message.trim() || f.portfolio.join("\n") !== def.join("\n"));
+const touched = (f: FormState) => Boolean(f.amount || f.period.trim() || f.message.trim() || f.portfolio.length);
 
 /** 프로젝트 요약(S2): PC는 오른쪽 따라오는 카드, 모바일은 제목 위 접힌 요약 */
 function Summary({ p }: { p: Project }) {
@@ -46,7 +45,7 @@ function Summary({ p }: { p: Project }) {
 function Form({ me, project, draft, onDone }: { me: Account; project: Project; draft: Application | null; onDone: () => void }) {
   const params = useSearchParams();
   const busyParam = params.get("busy") === "1";
-  const [form, setForm] = useState<FormState>(() => formOf(draft, me.profile.portfolioNames.slice(0, 1)));
+  const [form, setForm] = useState<FormState>(() => formOf(draft));
   const [tried, setTried] = useState(params.get("check") === "1");
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -58,7 +57,7 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
   const max = TEST_VALUES.messageMaxChars;
 
   const persist = (f: FormState) => {
-    if (!touched(f, draft ? [] : me.profile.portfolioNames.slice(0, 1))) return;
+    if (!touched(f)) return;
     try {
       R.mutate((db, now) => E.saveApplicationDraft(db, me.id, project.id, inputOf(f), now));
       setFailed(false);

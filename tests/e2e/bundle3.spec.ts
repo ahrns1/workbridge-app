@@ -149,11 +149,13 @@ test("지원서 작성, 임시 저장, 제출(H-05, H-18)", async ({ page }) => 
   await page.reload();
   await expect(page.locator("#a-message")).toHaveValue("경험이 있습니다.");
   await page.locator("#a-amount").fill("900000");
-  // 시험 기대 수정(2026-12-02 대조 다-3): 새 지원서는 첫 포트폴리오가 기본으로 골라져 있다(하이파이 H-05 그림). 누르지 않는다
-  await expect(page.getByTestId("portfolio").first()).toBeChecked();
-  // 해제와 다시 고르기가 동작한다. 모바일은 아래 고정 띠가 화면 아래쪽을 덮으므로 사람이 하듯 화면 가운데로 올린 뒤 누른다
+  // 새 지원서는 포트폴리오를 고르지 않은 상태다(2026-12-02 사용자 결정). 고르기, 해제, 다시 고르기가 동작한다.
+  // 모바일은 아래 고정 띠가 화면 아래쪽을 덮으므로 사람이 하듯 화면 가운데로 올린 뒤 누른다
+  await expect(page.getByTestId("portfolio").first()).not.toBeChecked();
   const choice = page.locator(".choice", { hasText: "포트폴리오.pdf" });
   await choice.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await choice.click();
+  await expect(page.getByTestId("portfolio").first()).toBeChecked();
   await choice.click();
   await expect(page.getByTestId("portfolio").first()).not.toBeChecked();
   await choice.click();
