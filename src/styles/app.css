@@ -88,4 +88,5 @@ button.chip { border: 0; }
   /* 진행 막대 줄: 저장됨은 단계 글 줄 오른쪽에 두고 막대는 줄 전체 폭으로 편다(H-04 모바일). */
   .steprow { position: relative; }
   .steprow > .saved { position: absolute; top: 0; right: 0; }
+  .steprow .mstep-r { padding-right: 64px; } /* 단계 글이 저장됨과 겹치지 않게 자리를 비운다 */
 }
