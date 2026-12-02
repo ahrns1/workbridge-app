@@ -1,0 +1,544 @@
+// 상태 전이 엔진. 순수 함수만 둔다(화면과 저장소에 의존하지 않는다).
+// 정본: 기획 저장소 00_유저플로우_개요.md 7.1(프로젝트), 7.2(지원), 05_계약_결제.md "계약 상태 전이", 04_알림.md 이벤트 표.
+// 모든 명령은 db 사본을 받아 바꾼 뒤 돌려준다. 호출하는 쪽(Repository)이 저장한다.
+
+import { TEST_VALUES } from "./testValues";
+import {
+  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Role,
+  DomainError,
+} from "./types";
+
+export const SCHEMA_VERSION = 1;
+
+export function emptyDb(): Db {
+  return {
+    schemaVersion: SCHEMA_VERSION, seq: 1, accounts: [], projects: [], applications: [], contracts: [],
+    payments: [], notifications: [], messages: [], favorites: [], mails: [], requestKeys: {}, nextPaymentFails: false,
+  };
+}
+
+// ---------- 공통 도움 함수 ----------
+
+export function nextId(db: Db, prefix: string): string {
+  const id = `${prefix}-${db.seq}`;
+  db.seq += 1;
+  return id;
+}
+
+function must<T>(v: T | undefined, what: string): T {
+  if (v === undefined) throw new DomainError("NOT_FOUND", `${what} 없음`);
+  return v;
+}
+
+export const getAccount = (db: Db, id: string) => must(db.accounts.find((a) => a.id === id), "계정");
+export const getProject = (db: Db, id: string) => must(db.projects.find((p) => p.id === id), "프로젝트");
+export const getApplication = (db: Db, id: string) => must(db.applications.find((a) => a.id === id), "지원서");
+export const getContract = (db: Db, id: string) => must(db.contracts.find((c) => c.id === id), "계약");
+
+function requireRole(db: Db, actorId: string, role: Role): Account {
+  const a = getAccount(db, actorId);
+  if (a.role !== role) throw new DomainError("FORBIDDEN", `${role} 역할이 아님`);
+  return a;
+}
+
+function requireOwnerClient(db: Db, actorId: string, p: Project) {
+  if (p.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 프로젝트의 클라이언트가 아님");
+}
+
+function requireState<S extends string>(cur: S, allowed: readonly S[], what: string) {
+  if (!allowed.includes(cur)) throw new DomainError("BAD_STATE", `${what} 상태 ${cur}에서는 할 수 없음`);
+}
+
+/** 알림 기록을 남긴다(04 이벤트 ID). */
+export function notify(db: Db, userIds: string[], eventId: string, targetType: "project" | "application" | "contract" | "account", targetId: string, now: number) {
+  for (const userId of new Set(userIds)) {
+    db.notifications.push({ id: nextId(db, "n"), userId, eventId, targetType, targetId, createdAt: now, readAt: null });
+  }
+}
+
+/** 유효한 지원자 = 지원 상태가 "제출됨"(00 7.1 참고) */
+export const validApplications = (db: Db, projectId: string) =>
+  db.applications.filter((a) => a.projectId === projectId && a.status === "제출됨");
+
+const draftApplications = (db: Db, projectId: string) =>
+  db.applications.filter((a) => a.projectId === projectId && a.status === "임시 저장");
+
+/** R-01: 지원서 임시 저장을 지우고 작성자에게 N-35 */
+function deleteDrafts(db: Db, projectId: string, now: number) {
+  for (const d of draftApplications(db, projectId)) {
+    notify(db, [d.partnerId], "N-35", "project", projectId, now);
+  }
+  db.applications = db.applications.filter((a) => !(a.projectId === projectId && a.status === "임시 저장"));
+}
+
+/** 00 7.1: 모집 마감 상태에서 유효한 지원자가 0명이면 무지원 종료(N-12) */
+function endIfNoApplicants(db: Db, p: Project, now: number) {
+  if (p.status === "모집 마감" && validApplications(db, p.id).length === 0) {
+    p.status = "무지원 종료";
+    p.updatedAt = now;
+    notify(db, [p.clientId], "N-12", "project", p.id, now);
+  }
+}
+
+function idempotent(db: Db, key: string | undefined, run: () => string): string {
+  if (key && db.requestKeys[key] !== undefined) return db.requestKeys[key];
+  const r = run();
+  if (key) db.requestKeys[key] = r;
+  return r;
+}
+
+// ---------- 프로젝트(00 7.1, 02) ----------
+
+export interface ProjectInput {
+  title: string; category: string; workType: "외주" | "상주" | ""; description: string; skills: string[];
+  fileNames: string[]; budget: Project["budget"]; period: string; workMode: string; recruitDeadline: string;
+}
+
+export type ProjectField = keyof ProjectInput;
+
+/** 02 단계 표: 단계별 필수 항목. 예산 필수 여부는 미확정이라 검사하지 않는다([미확정 예산 필수]). */
+export function validateProjectStep(input: Partial<ProjectInput>, step: 1 | 2 | 3, today: string): ProjectField[] {
+  const bad: ProjectField[] = [];
+  if (step === 1) {
+    if (!input.title?.trim()) bad.push("title");
+    if (!input.category?.trim()) bad.push("category");
+    if (!input.workType) bad.push("workType");
+  }
+  if (step === 2) {
+    if (!input.description?.trim()) bad.push("description");
+  }
+  if (step === 3) {
+    if (!input.period?.trim()) bad.push("period");
+    if (!input.workMode?.trim()) bad.push("workMode");
+    // 02 단계 표 3행: 모집 마감일이 오늘 뒤인지 확인한다
+    if (!input.recruitDeadline || !(input.recruitDeadline > today)) bad.push("recruitDeadline");
+  }
+  return bad;
+}
+
+export function saveProjectDraft(db: Db, actorId: string, input: Partial<ProjectInput>, now: number, projectId?: string): string {
+  requireRole(db, actorId, "client");
+  if (projectId) {
+    const p = getProject(db, projectId);
+    requireOwnerClient(db, actorId, p);
+    requireState(p.status, ["임시 저장", "보완 요청"] as const, "프로젝트");
+    Object.assign(p, input, { updatedAt: now });
+    return p.id;
+  }
+  const p: Project = {
+    id: nextId(db, "p"), clientId: actorId, status: "임시 저장", title: "", category: "", workType: "", description: "",
+    skills: [], fileNames: [], budget: { kind: "none" }, period: "", workMode: "", recruitDeadline: "", reviewNote: "",
+    createdAt: now, updatedAt: now, ...input,
+  };
+  db.projects.push(p);
+  return p.id;
+}
+
+/** 00 7.1: 임시 저장 -> 검수 중(제출), 보완 요청 -> 검수 중(다시 제출). 알림 없음. */
+export function submitProject(db: Db, actorId: string, projectId: string, now: number, today: string) {
+  const p = getProject(db, projectId);
+  requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["임시 저장", "보완 요청"] as const, "프로젝트");
+  const bad = ([1, 2, 3] as const).flatMap((s) => validateProjectStep(p, s, today));
+  if (bad.length) throw new DomainError("INVALID", `입력 오류: ${bad.join(", ")}`);
+  p.status = "검수 중";
+  p.reviewNote = "";
+  p.updatedAt = now;
+}
+
+/** 00 7.1: 임시 저장 상태에서 작성 내용을 지운다. */
+export function deleteProjectDraft(db: Db, actorId: string, projectId: string) {
+  const p = getProject(db, projectId);
+  requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["임시 저장"] as const, "프로젝트");
+  db.projects = db.projects.filter((x) => x.id !== projectId);
+}
+
+/** 00 7.1: 운영자 등록 검수(이번 판은 테스트 도구가 대신한다). */
+export function reviewProject(db: Db, actorId: string, projectId: string, decision: "통과" | "보완 요청" | "반려", note: string, now: number) {
+  requireRole(db, actorId, "operator");
+  const p = getProject(db, projectId);
+  requireState(p.status, ["검수 중"] as const, "프로젝트");
+  p.updatedAt = now;
+  if (decision === "통과") {
+    p.status = "모집 중";
+    notify(db, [p.clientId], "N-04", "project", p.id, now);
+    const matched = db.accounts.filter((a) => a.role === "partner" && a.profile.category === p.category).map((a) => a.id);
+    notify(db, matched, "N-06", "project", p.id, now);
+  } else if (decision === "보완 요청") {
+    p.status = "보완 요청";
+    p.reviewNote = note;
+    notify(db, [p.clientId], "N-02", "project", p.id, now);
+  } else {
+    p.status = "반려";
+    p.reviewNote = note;
+    notify(db, [p.clientId], "N-03", "project", p.id, now);
+  }
+}
+
+/** 00 7.1: 모집 중 -> 모집 마감(클라이언트가 마감하거나 모집 마감일이 됨). 유효 지원자 0명이면 N-11 없이 무지원 종료(N-12). */
+export function closeRecruit(db: Db, projectId: string, now: number, actorId?: string) {
+  const p = getProject(db, projectId);
+  if (actorId) requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["모집 중"] as const, "프로젝트");
+  p.status = "모집 마감";
+  p.updatedAt = now;
+  deleteDrafts(db, p.id, now);
+  if (validApplications(db, p.id).length === 0) endIfNoApplicants(db, p, now);
+  else notify(db, [p.clientId], "N-11", "project", p.id, now);
+}
+
+/** 00 7.1과 8절 권한 표: 프로젝트 취소는 "진행 중"이 되기 전에만. */
+export function cancelProject(db: Db, actorId: string, projectId: string, now: number) {
+  const p = getProject(db, projectId);
+  requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["검수 중", "보완 요청", "모집 중", "모집 마감", "계약 중"] as const, "프로젝트");
+  const before = p.status;
+  if (before === "계약 중") {
+    // 00 7.1: 시스템이 계약을 C-03으로 취소한다(N-28)
+    const c = db.contracts.find((x) => x.projectId === p.id && (x.status === "서명 대기" || x.status === "결제 대기"));
+    if (c) cancelContractCore(db, c, "C-03", now, false);
+  }
+  if (before === "모집 중" || before === "모집 마감" || before === "계약 중") {
+    const valid = validApplications(db, p.id);
+    for (const a of valid) { a.status = "지원 종료"; a.updatedAt = now; }
+    // N-33: 그 프로젝트의 유효한 지원자(04)
+    notify(db, valid.map((a) => a.partnerId), "N-33", "project", p.id, now);
+    deleteDrafts(db, p.id, now);
+  }
+  p.status = "프로젝트 취소";
+  p.updatedAt = now;
+}
+
+// ---------- 지원(00 7.2, 03) ----------
+
+export interface ApplicationInput { proposedAmount: number | null; period: string; message: string; portfolioNames: string[] }
+
+/** 03 단계 표 4행. 제안 금액 필수 여부는 미확정이라 검사하지 않는다([미확정 제안 금액 필수]). */
+export function validateApplication(input: Partial<ApplicationInput>): (keyof ApplicationInput)[] {
+  const bad: (keyof ApplicationInput)[] = [];
+  if (!input.period?.trim()) bad.push("period");
+  if (!input.message?.trim()) bad.push("message");
+  return bad;
+}
+
+/** R-01: 지원서 임시 저장. 모집 중 프로젝트에만. */
+export function saveApplicationDraft(db: Db, actorId: string, projectId: string, input: Partial<ApplicationInput>, now: number): string {
+  requireRole(db, actorId, "partner");
+  const p = getProject(db, projectId);
+  requireState(p.status, ["모집 중"] as const, "프로젝트");
+  const existing = db.applications.find((a) => a.projectId === projectId && a.partnerId === actorId);
+  if (existing) {
+    requireState(existing.status, ["임시 저장"] as const, "지원서");
+    Object.assign(existing, input, { updatedAt: now });
+    return existing.id;
+  }
+  const a: Application = {
+    id: nextId(db, "a"), projectId, partnerId: actorId, status: "임시 저장", proposedAmount: null, period: "", message: "",
+    portfolioNames: [], submittedAt: null, updatedAt: now, ...input,
+  };
+  db.applications.push(a);
+  return a.id;
+}
+
+/** 00 7.2: 임시 저장 -> 제출됨(N-08). 03 5행: 같은 프로젝트 두 번째 제출을 막는다(R-05). */
+export function submitApplication(db: Db, actorId: string, projectId: string, input: Partial<ApplicationInput>, now: number, requestKey?: string): string {
+  return idempotent(db, requestKey, () => {
+    const id = saveApplicationDraft(db, actorId, projectId, input, now);
+    const a = getApplication(db, id);
+    const bad = validateApplication(a);
+    if (bad.length) throw new DomainError("INVALID", `입력 오류: ${bad.join(", ")}`);
+    a.status = "제출됨";
+    a.submittedAt = now;
+    a.updatedAt = now;
+    notify(db, [getProject(db, projectId).clientId], "N-08", "application", a.id, now);
+    return a.id;
+  });
+}
+
+/** 00 7.2: 제출됨 -> 지원 취소(N-09). 선정 뒤에는 취소할 수 없다. */
+export function withdrawApplication(db: Db, actorId: string, applicationId: string, now: number) {
+  const a = getApplication(db, applicationId);
+  if (a.partnerId !== actorId) throw new DomainError("FORBIDDEN", "그 지원서의 파트너가 아님");
+  requireState(a.status, ["제출됨"] as const, "지원서");
+  a.status = "지원 취소";
+  a.updatedAt = now;
+  const p = getProject(db, a.projectId);
+  notify(db, [p.clientId], "N-09", "application", a.id, now);
+  endIfNoApplicants(db, p, now);
+}
+
+export function toggleFavorite(db: Db, actorId: string, projectId: string): boolean {
+  requireRole(db, actorId, "partner");
+  getProject(db, projectId);
+  const i = db.favorites.findIndex((f) => f.partnerId === actorId && f.projectId === projectId);
+  if (i >= 0) { db.favorites.splice(i, 1); return false; }
+  db.favorites.push({ partnerId: actorId, projectId });
+  return true;
+}
+
+// ---------- 선정과 계약(05) ----------
+
+/** 05 단계 표 2행: 미팅 요청(N-10). 상태 변화 없음. */
+export function requestMeeting(db: Db, actorId: string, applicationId: string, now: number) {
+  const a = getApplication(db, applicationId);
+  requireOwnerClient(db, actorId, getProject(db, a.projectId));
+  requireState(a.status, ["제출됨"] as const, "지원서");
+  notify(db, [a.partnerId], "N-10", "application", a.id, now);
+}
+
+/** 00 7.1, 7.2, 05: 선정. 프로젝트 계약 중, 지원 선정, 계약 서명 대기(N-13). 모집 중이면 모집을 마감한다. */
+export function selectApplicant(db: Db, actorId: string, applicationId: string, now: number): string {
+  const a = getApplication(db, applicationId);
+  const p = getProject(db, a.projectId);
+  requireOwnerClient(db, actorId, p);
+  requireState(p.status, ["모집 중", "모집 마감"] as const, "프로젝트");
+  requireState(a.status, ["제출됨"] as const, "지원서");
+  if (p.status === "모집 중") deleteDrafts(db, p.id, now); // R-01: 모집 마감이 되면 임시 저장을 지운다
+  p.status = "계약 중";
+  p.updatedAt = now;
+  a.status = "선정";
+  a.updatedAt = now;
+  // 05 단계 표 4행: 프로젝트와 지원서 내용으로 초안을 채운다. 제안 금액을 금액 칸에 넣는다.
+  const c: Contract = {
+    id: nextId(db, "c"), projectId: p.id, applicationId: a.id, clientId: p.clientId, partnerId: a.partnerId,
+    status: "서명 대기",
+    terms: { scope: p.description, amount: a.proposedAmount, period: a.period || p.period, deliverables: "", dueDate: "", payMethod: "일괄" },
+    createdAt: now, clientConfirmedAt: null, clientSignedAt: null, partnerSignedAt: null, bothSignedAt: null,
+    changeRequests: [], cancelType: null, history: [{ at: now, event: "선정" }],
+  };
+  db.contracts.push(c);
+  notify(db, [a.partnerId], "N-13", "contract", c.id, now);
+  return c.id;
+}
+
+function requireParty(c: Contract, actorId: string) {
+  if (c.clientId !== actorId && c.partnerId !== actorId) throw new DomainError("FORBIDDEN", "계약 당사자가 아님");
+}
+
+const unsignedParties = (c: Contract) =>
+  [c.clientSignedAt ? null : c.clientId, c.partnerSignedAt ? null : c.partnerId].filter(Boolean) as string[];
+
+/** 05: 클라이언트가 계약서를 확정한다(N-15 서명하지 않은 당사자). */
+export function confirmContract(db: Db, actorId: string, contractId: string, now: number) {
+  const c = getContract(db, contractId);
+  if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+  requireState(c.status, ["서명 대기"] as const, "계약");
+  if (c.clientConfirmedAt) throw new DomainError("BAD_STATE", "이미 확정함");
+  if (c.terms.amount === null) throw new DomainError("INVALID", "입력 오류: amount");
+  c.clientConfirmedAt = now;
+  c.history.push({ at: now, event: "확정" });
+  notify(db, unsignedParties(c), "N-15", "contract", c.id, now);
+}
+
+/** 05: 클라이언트가 계약서를 고친다. 확정과 기존 서명을 지운다(N-15). */
+export function editContract(db: Db, actorId: string, contractId: string, terms: Partial<Contract["terms"]>, now: number) {
+  const c = getContract(db, contractId);
+  if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+  requireState(c.status, ["서명 대기"] as const, "계약");
+  const wasConfirmed = c.clientConfirmedAt !== null;
+  Object.assign(c.terms, terms);
+  c.clientConfirmedAt = null;
+  c.clientSignedAt = null;
+  c.partnerSignedAt = null;
+  c.history.push({ at: now, event: "계약서 고침" });
+  if (wasConfirmed) notify(db, [c.partnerId], "N-15", "contract", c.id, now);
+}
+
+/** 05: 파트너가 계약서 수정을 요청한다(N-34). */
+export function requestContractChange(db: Db, actorId: string, contractId: string, text: string, now: number) {
+  const c = getContract(db, contractId);
+  if (c.partnerId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 파트너가 아님");
+  requireState(c.status, ["서명 대기"] as const, "계약");
+  c.changeRequests.push({ at: now, text });
+  c.history.push({ at: now, event: "계약서 수정 요청" });
+  notify(db, [c.clientId], "N-34", "contract", c.id, now);
+}
+
+/** 05: 서명. 확정 뒤에만. 한쪽 서명은 N-15, 양측 서명이 끝나면 결제 대기(N-14 다른 유효 지원자, N-37 클라이언트). */
+export function signContract(db: Db, actorId: string, contractId: string, now: number, requestKey?: string) {
+  idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    requireParty(c, actorId);
+    requireState(c.status, ["서명 대기"] as const, "계약");
+    if (!c.clientConfirmedAt) throw new DomainError("BAD_STATE", "확정 전에는 서명할 수 없음");
+    if (actorId === c.clientId) { if (c.clientSignedAt) return c.id; c.clientSignedAt = now; }
+    else { if (c.partnerSignedAt) return c.id; c.partnerSignedAt = now; }
+    c.history.push({ at: now, event: "서명" });
+    if (c.clientSignedAt && c.partnerSignedAt) {
+      c.status = "결제 대기";
+      c.bothSignedAt = now;
+      const others = validApplications(db, c.projectId).map((a) => a.partnerId);
+      notify(db, others, "N-14", "project", c.projectId, now);
+      notify(db, [c.clientId], "N-37", "contract", c.id, now);
+    } else {
+      notify(db, unsignedParties(c), "N-15", "contract", c.id, now);
+    }
+    return c.id;
+  });
+}
+
+/** 계약 취소 공통(05 C-01, C-02, C-03, C-07): 계약 취소, 지원 계약 불성립, 프로젝트 모집 마감. */
+function cancelContractCore(db: Db, c: Contract, type: CancelType, now: number, reopen: boolean) {
+  c.status = "계약 취소";
+  c.cancelType = type;
+  c.history.push({ at: now, event: `계약 취소 ${type}` });
+  const a = getApplication(db, c.applicationId);
+  a.status = "계약 불성립";
+  a.updatedAt = now;
+  const eventId = { "C-01": "N-16", "C-02": "N-17", "C-03": "N-28", "C-07": "N-36" }[type as "C-01" | "C-02" | "C-03" | "C-07"];
+  // 04: N-16은 클라이언트, N-17, N-28, N-36은 계약 당사자
+  notify(db, eventId === "N-16" ? [c.clientId] : [c.clientId, c.partnerId], eventId, "contract", c.id, now);
+  if (reopen) {
+    const p = getProject(db, c.projectId);
+    p.status = "모집 마감";
+    p.updatedAt = now;
+    endIfNoApplicants(db, p, now);
+  }
+}
+
+/** 05 C-01: 파트너가 계약을 거절한다(서명 대기). */
+export function rejectContract(db: Db, actorId: string, contractId: string, now: number) {
+  const c = getContract(db, contractId);
+  if (c.partnerId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 파트너가 아님");
+  requireState(c.status, ["서명 대기"] as const, "계약");
+  cancelContractCore(db, c, "C-01", now, true);
+}
+
+/** 05 C-03: 클라이언트가 결제 전에 계약을 취소한다(서명 대기, 결제 대기). 프로젝트는 모집 마감으로. */
+export function cancelContractBeforePayment(db: Db, actorId: string, contractId: string, now: number) {
+  const c = getContract(db, contractId);
+  if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+  requireState(c.status, ["서명 대기", "결제 대기"] as const, "계약");
+  cancelContractCore(db, c, "C-03", now, true);
+}
+
+/** 05: 모의 결제. 성공이면 예치하고 진행 중(N-18), 실패면 결제 대기 유지(N-19). R-05: 같은 요청 키는 한 번만. */
+export function payContract(db: Db, actorId: string, contractId: string, now: number, requestKey?: string): "성공" | "실패" {
+  return idempotent(db, requestKey, () => {
+    const c = getContract(db, contractId);
+    if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+    requireState(c.status, ["결제 대기"] as const, "계약");
+    const amount = c.terms.amount ?? 0;
+    if (db.nextPaymentFails) {
+      db.nextPaymentFails = false;
+      db.payments.push({ id: nextId(db, "pay"), contractId: c.id, amount, result: "실패", at: now });
+      notify(db, [c.clientId], "N-19", "contract", c.id, now);
+      return "실패";
+    }
+    db.payments.push({ id: nextId(db, "pay"), contractId: c.id, amount, result: "성공", at: now });
+    c.status = "진행 중";
+    c.history.push({ at: now, event: "예치" });
+    getApplication(db, c.applicationId).status = "계약 성립";
+    // 00 7.2: 플랫폼이 다른 지원자의 계약 대금을 예치하면 제출됨 -> 미선정(알림 없음)
+    for (const o of validApplications(db, c.projectId)) { o.status = "미선정"; o.updatedAt = now; }
+    const p = getProject(db, c.projectId);
+    p.status = "진행 중";
+    p.updatedAt = now;
+    notify(db, [c.clientId, c.partnerId], "N-18", "contract", c.id, now);
+    return "성공";
+  }) as "성공" | "실패";
+}
+
+// ---------- 기한(00 R-08) ----------
+
+const endOfDay = (ymd: string) => new Date(`${ymd}T23:59:59.999`).getTime();
+
+/** 기한 규칙을 판정한다. Repository의 읽기 진입점과 시각 이동 직후에 부른다. 지난 기한으로 바뀐 상태는 되돌리지 않는다. */
+export function applyDeadlines(db: Db, now: number): boolean {
+  let changed = false;
+  for (const p of db.projects) {
+    if (p.status === "모집 중" && p.recruitDeadline && now > endOfDay(p.recruitDeadline)) {
+      closeRecruit(db, p.id, now);
+      changed = true;
+    }
+  }
+  for (const c of db.contracts) {
+    if (c.status === "서명 대기" && now > c.createdAt + TEST_VALUES.signDeadlineMs) {
+      cancelContractCore(db, c, "C-02", now, true);
+      changed = true;
+    } else if (c.status === "결제 대기" && c.bothSignedAt && now > c.bothSignedAt + TEST_VALUES.paymentDeadlineMs) {
+      cancelContractCore(db, c, "C-07", now, true);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// ---------- 대화방 ----------
+
+/** 직거래 경고 판정(개발 참고 S5 권장안): 전화번호, 계좌번호처럼 보이는 숫자, 이메일 */
+export function looksLikeDirectDeal(text: string): boolean {
+  return /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.test(text)
+    || /\d{2,6}-\d{2,6}-\d{2,8}/.test(text)
+    || /[\w.+-]+@[\w-]+\.[\w.]+/.test(text);
+}
+
+export function threadParties(db: Db, thread: string): [string, string] {
+  const [kind, id] = thread.split(":");
+  if (kind === "contract") { const c = getContract(db, id); return [c.clientId, c.partnerId]; }
+  if (kind === "application") { const a = getApplication(db, id); return [getProject(db, a.projectId).clientId, a.partnerId]; }
+  throw new DomainError("NOT_FOUND", "대화방 없음");
+}
+
+/** 메시지 보내기(N-32 받는 사람). */
+export function sendMessage(db: Db, actorId: string, thread: string, body: string, now: number): string {
+  const parties = threadParties(db, thread);
+  if (!parties.includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
+  if (!body.trim()) throw new DomainError("INVALID", "입력 오류: body");
+  const id = nextId(db, "m");
+  db.messages.push({ id, thread, senderId: actorId, body, createdAt: now, reported: false });
+  const [kind, targetId] = thread.split(":");
+  notify(db, parties.filter((p) => p !== actorId), "N-32", kind as "contract" | "application", targetId, now);
+  return id;
+}
+
+export function reportMessage(db: Db, actorId: string, messageId: string) {
+  const m = must(db.messages.find((x) => x.id === messageId), "메시지");
+  if (!threadParties(db, m.thread).includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
+  m.reported = true;
+}
+
+// ---------- 계정(01) ----------
+
+export function signup(db: Db, input: { email: string; name: string; role: "client" | "partner"; social?: boolean }, now: number): string {
+  const email = input.email.trim().toLowerCase();
+  if (!/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email)) throw new DomainError("INVALID", "입력 오류: email");
+  if (db.accounts.some((a) => a.email === email)) throw new DomainError("DUPLICATE_EMAIL", "이미 가입한 이메일");
+  const a: Account = {
+    id: nextId(db, "u"), email, name: input.name.trim() || email.split("@")[0], role: input.role,
+    emailVerified: Boolean(input.social), socialLinked: Boolean(input.social),
+    profile: { category: "", skills: [], portfolioNames: [] }, createdAt: now,
+  };
+  db.accounts.push(a);
+  if (input.social) notify(db, [a.id], "N-01", "account", a.id, now);
+  else sendMail(db, email, "인증 메일", now);
+  return a.id;
+}
+
+export function sendMail(db: Db, to: string, kind: "인증 메일" | "비밀번호 재설정", now: number): string {
+  const id = nextId(db, "mail");
+  db.mails.push({ id, to, kind, token: id, createdAt: now, expiresAt: now + TEST_VALUES.mailValidMs });
+  return id;
+}
+
+/** 메일 링크를 연다. 만료면 "만료"를 돌려준다(H-14-c, H-30-c). */
+export function openMail(db: Db, token: string, now: number): "유효" | "만료" {
+  const m = must(db.mails.find((x) => x.token === token), "메일");
+  return now > m.expiresAt ? "만료" : "유효";
+}
+
+export function verifyEmail(db: Db, token: string, now: number): string {
+  if (openMail(db, token, now) === "만료") throw new DomainError("BAD_STATE", "인증 메일 만료");
+  const m = must(db.mails.find((x) => x.token === token), "메일");
+  const a = must(db.accounts.find((x) => x.email === m.to), "계정");
+  if (!a.emailVerified) { a.emailVerified = true; notify(db, [a.id], "N-01", "account", a.id, now); }
+  return a.id;
+}
+
+export function linkSocial(db: Db, email: string) {
+  const a = must(db.accounts.find((x) => x.email === email.trim().toLowerCase()), "계정");
+  a.socialLinked = true;
+  a.emailVerified = true;
+  return a.id;
+}

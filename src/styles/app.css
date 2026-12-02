@@ -1,0 +1,36 @@
+/* 이번 판 전용 스타일(테스트 데이터판 띠, 테스트 도구). 하이파이에 없는 요소라 토큰만 쓴다. */
+html, body { min-height: 100%; }
+.app { min-height: 100vh; }
+.wb-test-banner {
+  position: sticky; top: 0; z-index: 50; padding: var(--wb-space-4) var(--wb-space-16);
+  background: var(--wb-status-attention-bg); color: var(--wb-status-attention-fg);
+  font: var(--wb-text-badge); text-align: center;
+}
+.wb-testkit { position: fixed; right: var(--wb-space-16); bottom: var(--wb-space-16); z-index: 60; font: var(--wb-text-body-sm); }
+.wb-testkit-toggle {
+  min-height: var(--wb-size-control); padding: 0 var(--wb-space-16); border-radius: var(--wb-radius-full);
+  border: var(--wb-line-1) solid var(--wb-border-strong); background: var(--wb-fg-default); color: var(--wb-on-accent);
+  font: var(--wb-text-body-strong); cursor: pointer; box-shadow: var(--wb-shadow-float);
+}
+.wb-testkit-panel {
+  position: absolute; right: 0; bottom: calc(var(--wb-size-control) + var(--wb-space-8));
+  width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; padding: var(--wb-space-16);
+  background: var(--wb-bg-default); border: var(--wb-line-1) solid var(--wb-border-default);
+  border-radius: var(--wb-radius-lg); box-shadow: var(--wb-shadow-float);
+}
+.wb-testkit-tabs { display: flex; flex-wrap: wrap; gap: var(--wb-space-4); margin-bottom: var(--wb-space-12); }
+.wb-testkit button { min-height: 36px; padding: 0 var(--wb-space-8); border: var(--wb-line-1) solid var(--wb-border-default); border-radius: var(--wb-radius-md); background: var(--wb-bg-default); cursor: pointer; font: inherit; }
+.wb-testkit .wb-testkit-toggle { min-height: var(--wb-size-control); background: var(--wb-fg-default); color: var(--wb-on-accent); border-radius: var(--wb-radius-full); }
+.wb-testkit-tabs button[aria-selected="true"], .wb-testkit button[aria-pressed="true"] { background: var(--wb-accent-subtle); border-color: var(--wb-accent-emphasis); }
+.wb-testkit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--wb-space-4); }
+.wb-testkit-list li { display: flex; flex-wrap: wrap; gap: var(--wb-space-4); align-items: center; }
+.wb-testkit-row { display: flex; flex-wrap: wrap; gap: var(--wb-space-4); }
+.wb-testkit input { width: 100%; min-height: 36px; margin: var(--wb-space-4) 0 var(--wb-space-8); padding: 0 var(--wb-space-8); border: var(--wb-line-1) solid var(--wb-border-default); border-radius: var(--wb-radius-md); font: inherit; }
+.wb-testkit-cap { margin: var(--wb-space-8) 0 0; color: var(--wb-fg-muted); font: var(--wb-text-caption); }
+
+/* 하이파이는 PC 틀과 모바일 틀의 마크업이 다르다. 앱은 한 마크업에 두 요소를 두고 폭으로 숨긴다(디자인가이드 3.1 중단점).
+   헤더 메뉴: 하이파이 HOME 모바일 설명은 "태블릿과 모바일(1023 이하)"이다(landing.yaml L-01). */
+@media (max-width: 1023px) { .gh .wb-pc-only { display: none !important; } }
+@media (min-width: 1024px) { .gh .wb-mo-only { display: none !important; } }
+@media (max-width: 767px) { .wb-pc-only:not(.gh *) { display: none !important; } }
+@media (min-width: 768px) { .wb-mo-only:not(.gh *) { display: none !important; } }

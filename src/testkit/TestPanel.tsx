@@ -1,0 +1,113 @@
+"use client";
+// 테스트 도구 패널(개발 참고 7절). 기능 6개: 계정 전환, 시각 이동, 테스트 메일함, 검수 처리, 상태 바로가기, 예시 데이터.
+import { useState } from "react";
+import * as E from "@/domain/engine";
+import { TEST_VALUES_LABEL } from "@/domain/testValues";
+import * as R from "@/data/repository";
+import { useDb } from "@/data/useStore";
+import type { SeedSet } from "@/data/seed";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+type Tab = "계정" | "시각" | "메일함" | "검수" | "상태" | "데이터";
+
+export function TestPanel() {
+  const { db, me, ready } = useDb();
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("계정");
+  const [note, setNote] = useState("");
+  if (!ready || !db) return null;
+
+  return (
+    <div className="wb-testkit" data-testid="testkit">
+      <button type="button" className="wb-testkit-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        테스트 도구{me ? `: ${me.name}` : ": 로그아웃"}
+      </button>
+      {open && (
+        <div className="wb-testkit-panel" role="dialog" aria-label="테스트 도구">
+          <div className="wb-testkit-tabs" role="tablist">
+            {(["계정", "시각", "메일함", "검수", "상태", "데이터"] as Tab[]).map((x) => (
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}</button>
+            ))}
+          </div>
+
+          {tab === "계정" && (
+            <ul className="wb-testkit-list">
+              {db.accounts.map((a) => (
+                <li key={a.id}>
+                  <button type="button" onClick={() => R.loginAs(a.id)} aria-pressed={me?.id === a.id} data-testid={`login-${a.id}`}>
+                    {a.name} ({a.role === "client" ? "클라이언트" : a.role === "partner" ? "파트너" : "운영자"})
+                  </button>
+                </li>
+              ))}
+              <li><button type="button" onClick={() => R.logout()}>로그아웃</button></li>
+            </ul>
+          )}
+
+          {tab === "시각" && (
+            <div>
+              <p>지금 시각: {new Date(R.now()).toLocaleString("ko-KR")}</p>
+              <div className="wb-testkit-row">
+                <button type="button" onClick={() => R.moveClock(HOUR)}>1시간 앞당김</button>
+                <button type="button" onClick={() => R.moveClock(DAY)}>1일 앞당김</button>
+                <button type="button" onClick={() => R.moveClock(7 * DAY)} data-testid="clock-7d">7일 앞당김</button>
+                <button type="button" onClick={() => R.resetClock()}>원래대로</button>
+              </div>
+              <p className="wb-testkit-cap">원래대로는 시각만 되돌립니다. 지난 기한으로 바뀐 상태는 그대로 남습니다.</p>
+            </div>
+          )}
+
+          {tab === "메일함" && (
+            <ul className="wb-testkit-list">
+              {db.mails.length === 0 && <li>받은 메일이 없습니다.</li>}
+              {[...db.mails].reverse().map((m) => {
+                const expired = E.openMail(db, m.token, R.now()) === "만료";
+                const href = m.kind === "인증 메일" ? `/signup/verify/?token=${m.token}` : `/password/reset/?token=${m.token}`;
+                return <li key={m.id}><a href={href}>{m.kind}: {m.to}{expired ? " (만료)" : ""}</a></li>;
+              })}
+            </ul>
+          )}
+
+          {tab === "검수" && (
+            <div>
+              <label className="wb-testkit-cap" htmlFor="tk-note">보완 요청과 반려 사유</label>
+              <input id="tk-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="사유를 입력하십시오" />
+              <ul className="wb-testkit-list">
+                {db.projects.filter((p) => p.status === "검수 중").length === 0 && <li>검수 중인 프로젝트가 없습니다.</li>}
+                {db.projects.filter((p) => p.status === "검수 중").map((p) => (
+                  <li key={p.id}>
+                    <span>{p.title}</span>
+                    {(["통과", "보완 요청", "반려"] as const).map((d) => (
+                      <button key={d} type="button" data-testid={`review-${d}-${p.id}`}
+                        onClick={() => R.mutate((x, t) => E.reviewProject(x, "u-operator", p.id, d, note || "사유를 확인하십시오.", t))}>{d}</button>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              <p className="wb-testkit-cap">운영자 등록 검수 화면(이번 판 범위 밖)을 대신합니다.</p>
+            </div>
+          )}
+
+          {tab === "상태" && <StateJumps />}
+
+          {tab === "데이터" && (
+            <div>
+              <div className="wb-testkit-row">
+                {(["기본", "모집 중 0개", "모집 중 1개"] as SeedSet[]).map((s) => (
+                  <button key={s} type="button" onClick={() => R.resetData(s)} data-testid={`seed-${s}`}>{s} 세트로 채우기</button>
+                ))}
+              </div>
+              <p className="wb-testkit-cap">모든 기록을 지우고 고른 예시 데이터로 다시 채웁니다.</p>
+            </div>
+          )}
+          <p className="wb-testkit-cap">{TEST_VALUES_LABEL}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 상태 바로가기: 묶음별 화면을 만들면서 채운다(src/testkit/jumps.ts). */
+function StateJumps() {
+  return <p className="wb-testkit-cap">그림 상태 71개 바로가기는 화면을 만들면서 채웁니다.</p>;
+}
