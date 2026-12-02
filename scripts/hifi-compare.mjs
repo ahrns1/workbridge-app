@@ -20,11 +20,12 @@ const page = await browser.newPage({ viewport: { width: 1800, height: 1000 } });
 const frames = [];
 for (const f of ["hifi.html", "hifi2.html", "hifi3.html"]) {
   await page.goto(pathToFileURL(path.join(HIFI, f)).href);
-  // 갤러리는 프레임을 좁은 칸에 넣고 넘침을 자른다. 원래 폭으로 보이게 칸을 푼다.
-  await page.addStyleTag({ content: ".pair{display:block!important}.pair figure{max-width:none!important}.vp{overflow:visible!important}" });
   await page.evaluate(() => document.fonts.ready);
-  const ids = await page.$$eval("[data-frame]", (els) => els.map((e) => e.getAttribute("data-frame")));
-  for (const id of ids) {
+  // 갤러리는 프레임을 좁은 칸과 폭 제한 안에 넣고 넘침을 자른다(2026-12-02 첫 판에서 22장이 잘리거나 다른 상태를 찍었다).
+  // 그래서 프레임 HTML을 모두 꺼내 두고, 하나씩 빈 body에 단독으로 놓고 찍는다. 갤러리 CSS(head)는 그대로 쓴다.
+  const all = await page.$$eval("[data-frame]", (els) => els.map((e) => [e.getAttribute("data-frame"), e.outerHTML]));
+  for (const [id, html] of all) {
+    await page.evaluate((h) => { document.body.style.cssText = "margin:0;padding:0;width:max-content;background:#fff"; document.body.innerHTML = h; const fr = document.body.firstElementChild; fr.style.zoom = "1"; fr.style.transform = "none"; }, html);
     const el = page.locator(`[data-frame="${id}"]`);
     const file = path.join(OUT, "hifi", `${id}.png`);
     await el.screenshot({ path: file });
