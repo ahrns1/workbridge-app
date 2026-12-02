@@ -41,3 +41,9 @@ html, body { min-height: 100%; }
 
 /* 하이파이 모바일 틀은 12열 격자(.g12) 없이 구역을 세로로 쌓는다. 앱은 한 마크업이라 모바일에서 격자 칸을 전폭으로 편다. */
 @media (max-width: 767px) { .g12 > .s3, .g12 > .s4, .g12 > .s8, .g12 > .s9 { grid-column: 1 / -1; } }
+
+/* 묶음 2 이번 판 전용: 약관 동의 체크 상자(하이파이에 그림 없음)와 비활성 버튼 */
+.chk{display:flex;gap:var(--wb-space-8);align-items:flex-start;line-height:1.5;cursor:pointer}
+.chk input{width:18px;height:18px;margin-top:3px;flex:none;accent-color:var(--wb-accent-emphasis)}
+fieldset.fld{border:0;padding:0;margin:0;min-width:0}
+.btn:disabled{opacity:.5;cursor:not-allowed}

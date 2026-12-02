@@ -4,7 +4,7 @@
 
 import { TEST_VALUES } from "./testValues";
 import {
-  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Role,
+  type Account, type Application, type CancelType, type Contract, type Db, type Project, type Role, type TestMail,
   DomainError,
 } from "./types";
 
@@ -25,8 +25,8 @@ export function nextId(db: Db, prefix: string): string {
   return id;
 }
 
-function must<T>(v: T | undefined, what: string): T {
-  if (v === undefined) throw new DomainError("NOT_FOUND", `${what} 없음`);
+function must<T>(v: T | undefined | null, what: string): T {
+  if (v === undefined || v === null) throw new DomainError("NOT_FOUND", `${what} 없음`);
   return v;
 }
 
@@ -501,43 +501,119 @@ export function reportMessage(db: Db, actorId: string, messageId: string) {
 
 // ---------- 계정(01) ----------
 
-export function signup(db: Db, input: { email: string; name: string; role: "client" | "partner"; social?: boolean }, now: number): string {
-  const email = input.email.trim().toLowerCase();
-  if (!/^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email)) throw new DomainError("INVALID", "입력 오류: email");
-  if (db.accounts.some((a) => a.email === email)) throw new DomainError("DUPLICATE_EMAIL", "이미 가입한 이메일");
-  const a: Account = {
-    id: nextId(db, "u"), email, name: input.name.trim() || email.split("@")[0], role: input.role,
-    emailVerified: Boolean(input.social), socialLinked: Boolean(input.social),
-    profile: { category: "", skills: [], portfolioNames: [] }, createdAt: now,
-  };
-  db.accounts.push(a);
-  if (input.social) notify(db, [a.id], "N-01", "account", a.id, now);
-  else sendMail(db, email, "인증 메일", now);
-  return a.id;
-}
+type MailKind = TestMail["kind"];
 
-export function sendMail(db: Db, to: string, kind: "인증 메일" | "비밀번호 재설정", now: number): string {
+export const emailOk = (email: string) => /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(email.trim());
+/**
+ * 비밀번호 규칙. 문서에 규칙이 없어 이번 판 시험용 규칙을 쓴다(확인 항목 B2-2): 8자 이상, 영문과 숫자를 함께 쓴다.
+ * 비밀번호는 저장하지 않는다(개발 참고 3절). 화면이 입력 형식만 이 함수로 검사한다.
+ */
+export const passwordOk = (pw: string) => pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw);
+const normEmail = (email: string) => email.trim().toLowerCase();
+export const accountByEmail = (db: Db, email: string) => db.accounts.find((a) => a.email === normEmail(email)) ?? null;
+
+export function sendMail(db: Db, to: string, kind: MailKind, now: number, next?: string): string {
   const id = nextId(db, "mail");
-  db.mails.push({ id, to, kind, token: id, createdAt: now, expiresAt: now + TEST_VALUES.mailValidMs });
+  db.mails.push({ id, to: normEmail(to), kind, token: id, createdAt: now, expiresAt: now + TEST_VALUES.mailValidMs, ...(next ? { next } : {}) });
   return id;
 }
 
 /** 메일 링크를 연다. 만료면 "만료"를 돌려준다(H-14-c, H-30-c). */
 export function openMail(db: Db, token: string, now: number): "유효" | "만료" {
   const m = must(db.mails.find((x) => x.token === token), "메일");
-  return now > m.expiresAt ? "만료" : "유효";
+  return now >= m.expiresAt ? "만료" : "유효";
 }
 
-export function verifyEmail(db: Db, token: string, now: number): string {
-  if (openMail(db, token, now) === "만료") throw new DomainError("BAD_STATE", "인증 메일 만료");
-  const m = must(db.mails.find((x) => x.token === token), "메일");
-  const a = must(db.accounts.find((x) => x.email === m.to), "계정");
-  if (!a.emailVerified) { a.emailVerified = true; notify(db, [a.id], "N-01", "account", a.id, now); }
+/** 링크 상태: 없는 링크, 다른 종류의 링크, 만료, 이미 쓴 링크를 나눈다. */
+export function mailState(db: Db, token: string, kind: MailKind, now: number): "유효" | "만료" | "사용함" | "없음" {
+  const m = db.mails.find((x) => x.token === token && x.kind === kind);
+  if (!m) return "없음";
+  if (m.usedAt) return "사용함";
+  return now >= m.expiresAt ? "만료" : "유효";
+}
+export const mailOf = (db: Db, token: string) => db.mails.find((x) => x.token === token) ?? null;
+
+/**
+ * 같은 주소의 같은 종류 메일을 다시 보낸다. 간격 안이면 보내지 않는다(재발송 간격 제한).
+ * 다시 보내면 그 주소의 쓰지 않은 이전 메일은 만료시킨다(링크가 여러 개 살아 있지 않게. 검수 2026-12-02).
+ */
+export function resendMail(db: Db, to: string, kind: MailKind, now: number, next?: string): "보냄" | "간격" {
+  const same = db.mails.filter((m) => m.to === normEmail(to) && m.kind === kind);
+  const last = [...same].sort((a, b) => b.createdAt - a.createdAt)[0];
+  if (last && now - last.createdAt < TEST_VALUES.resendGapMs) return "간격";
+  for (const m of same) if (!m.usedAt && m.expiresAt > now) m.expiresAt = now;
+  sendMail(db, to, kind, now, next ?? last?.next);
+  return "보냄";
+}
+
+/** 01 단계 2행: 이메일 가입. 이메일 형식과 중복을 확인하고 인증 메일을 보낸다. 계정은 남은 단계를 마칠 때 만든다. */
+export function startEmailSignup(db: Db, email: string, now: number, next?: string): string {
+  if (!emailOk(email)) throw new DomainError("INVALID", "입력 오류: email");
+  if (accountByEmail(db, email)) throw new DomainError("DUPLICATE_EMAIL", "이미 가입한 이메일");
+  return sendMail(db, email, "인증 메일", now, next);
+}
+
+export interface SignupInput {
+  /** 인증 메일 링크로 왔을 때 */
+  token?: string;
+  /** 소셜 인증(테스트)으로 왔을 때의 이메일 */
+  socialEmail?: string;
+  name: string;
+  role: "client" | "partner";
+  /** 파트너 분야(역할별 필수 정보, 01 단계 6행) */
+  category?: string;
+  terms: boolean;
+  marketing: boolean;
+}
+
+/** 01 단계 3~6행과 8행: 링크 확인, 약관 동의 기록, 역할 저장, 기본 정보. 본인 확인(7행)은 범위 밖(D-07). 계정을 만들고 N-01을 보낸다. */
+export function completeSignup(db: Db, input: SignupInput, now: number): string {
+  let email: string;
+  let social = false;
+  if (input.token) {
+    const st = mailState(db, input.token, "인증 메일", now);
+    if (st !== "유효") throw new DomainError("BAD_STATE", `인증 메일 ${st}`);
+    email = mailOf(db, input.token)!.to;
+  } else if (input.socialEmail) {
+    if (!emailOk(input.socialEmail)) throw new DomainError("INVALID", "입력 오류: email");
+    email = normEmail(input.socialEmail);
+    social = true;
+  } else throw new DomainError("INVALID", "가입 경로 없음");
+  if (accountByEmail(db, email)) throw new DomainError("DUPLICATE_EMAIL", "이미 가입한 이메일");
+  if (!input.terms) throw new DomainError("INVALID", "입력 오류: terms");
+  if (!input.name.trim()) throw new DomainError("INVALID", "입력 오류: name");
+  if (input.role === "partner" && !input.category?.trim()) throw new DomainError("INVALID", "입력 오류: category");
+  const a: Account = {
+    id: nextId(db, "u"), email, name: input.name.trim(), role: input.role,
+    emailVerified: true, socialLinked: social,
+    profile: { category: input.role === "partner" ? input.category!.trim() : "", skills: [], portfolioNames: [] },
+    createdAt: now, consent: { termsAt: now, marketing: input.marketing },
+  };
+  db.accounts.push(a);
+  if (input.token) mailOf(db, input.token)!.usedAt = now;
+  notify(db, [a.id], "N-01", "account", a.id, now);
   return a.id;
 }
 
+/** 01 비밀번호 찾기 절 단계 2행: 계정이 있을 때만 재설정 메일을 보낸다. 화면은 계정 유무와 상관없이 같은 안내를 보인다. */
+export function requestPasswordReset(db: Db, email: string, now: number): "보냄" | "간격" {
+  if (!emailOk(email)) throw new DomainError("INVALID", "입력 오류: email");
+  if (!accountByEmail(db, email)) return "보냄";
+  return resendMail(db, email, "비밀번호 재설정", now);
+}
+
+/** 01 비밀번호 찾기 절 단계 3~4행: 링크를 확인하고 쓴 링크로 표시한다. 비밀번호는 저장하지 않는다. */
+export function resetPassword(db: Db, token: string, now: number): string {
+  const st = mailState(db, token, "비밀번호 재설정", now);
+  if (st !== "유효") throw new DomainError("BAD_STATE", `재설정 링크 ${st}`);
+  const m = mailOf(db, token)!;
+  m.usedAt = now;
+  return must(accountByEmail(db, m.to), "계정").id;
+}
+
+/** 01 예외 4행: 소셜 계정을 같은 이메일의 기존 계정에 연결한다. */
 export function linkSocial(db: Db, email: string) {
-  const a = must(db.accounts.find((x) => x.email === email.trim().toLowerCase()), "계정");
+  const a = must(accountByEmail(db, email), "계정");
   a.socialLinked = true;
   a.emailVerified = true;
   return a.id;

@@ -357,15 +357,79 @@ describe("대화방과 계정", () => {
     expect(events(db, n)).toEqual([`N-32:${c.partnerId}`]);
     expect(() => E.sendMessage(db, P2 === c.partnerId ? P3 : P2, `contract:${c.id}`, "x", NOW)).toThrow(/당사자/);
   });
-  it("가입: 이메일 중복 오류, 인증 메일, 만료", () => {
+  it("가입: 이메일 형식과 중복 오류, 인증 메일, 만료", () => {
     const db = base();
-    expect(() => E.signup(db, { email: T.client1.email, name: "", role: "client" }, NOW)).toThrow(/이미 가입/);
-    const id = E.signup(db, { email: "new@test.workbridge", name: "새 회원", role: "partner" }, NOW);
-    const mail = db.mails.at(-1)!;
-    expect(E.openMail(db, mail.token, NOW + TEST_VALUES.mailValidMs + 1)).toBe("만료");
-    E.verifyEmail(db, mail.token, NOW);
-    expect(E.getAccount(db, id).emailVerified).toBe(true);
+    expect(() => E.startEmailSignup(db, T.client1.email, NOW)).toThrow(/이미 가입/);
+    expect(() => E.startEmailSignup(db, "not-an-email", NOW)).toThrow(/email/);
+    const token = E.startEmailSignup(db, " New@Test.workbridge ", NOW, "B-02");
+    const mail = E.mailOf(db, token)!;
+    expect(mail).toMatchObject({ to: "new@test.workbridge", kind: "인증 메일", next: "B-02" });
+    expect(db.accounts.some((a) => a.email === "new@test.workbridge")).toBe(false); // 계정은 남은 단계를 마칠 때 만든다
+    expect(E.openMail(db, token, NOW + TEST_VALUES.mailValidMs + 1)).toBe("만료");
+    expect(E.mailState(db, token, "인증 메일", NOW + TEST_VALUES.mailValidMs + 1)).toBe("만료");
+    expect(E.mailState(db, token, "비밀번호 재설정", NOW)).toBe("없음");
+    expect(E.mailState(db, "없는 링크", "인증 메일", NOW)).toBe("없음");
+  });
+  it("가입: 남은 단계를 마치면 계정, 약관 기록, N-01. 쓴 링크는 다시 못 쓴다", () => {
+    const db = base();
+    const token = E.startEmailSignup(db, "new@test.workbridge", NOW);
+    const input = { token, name: "새 회원", role: "partner" as const, category: "디자인", terms: true, marketing: false };
+    expect(() => E.completeSignup(db, { ...input, terms: false }, NOW)).toThrow(/terms/);
+    expect(() => E.completeSignup(db, { ...input, name: " " }, NOW)).toThrow(/name/);
+    expect(() => E.completeSignup(db, { ...input, category: "" }, NOW)).toThrow(/category/);
+    expect(() => E.completeSignup(db, input, NOW + TEST_VALUES.mailValidMs + 1)).toThrow(/만료/);
+    const id = E.completeSignup(db, input, NOW);
+    expect(E.getAccount(db, id)).toMatchObject({ role: "partner", emailVerified: true, socialLinked: false, profile: { category: "디자인" }, consent: { termsAt: NOW, marketing: false } });
     expect(events(db).filter((e) => e === `N-01:${id}`)).toHaveLength(1);
+    expect(E.mailState(db, token, "인증 메일", NOW)).toBe("사용함");
+    expect(() => E.completeSignup(db, input, NOW)).toThrow(/사용함/);
+    // 그 사이 같은 이메일로 다른 경로 가입이 끝났으면 중복
+    const t2 = E.sendMail(db, "dup@test.workbridge", "인증 메일", NOW);
+    E.completeSignup(db, { socialEmail: "dup@test.workbridge", name: "소셜", role: "client", terms: true, marketing: true }, NOW);
+    expect(() => E.completeSignup(db, { ...input, token: t2 }, NOW)).toThrow(/이미 가입/);
+  });
+  it("가입: 소셜 경로는 이메일 확인 없이 연결된 계정, 경로가 없으면 오류", () => {
+    const db = base();
+    const id = E.completeSignup(db, { socialEmail: "Social@Test.workbridge", name: "소셜 회원", role: "client", terms: true, marketing: true }, NOW);
+    expect(E.getAccount(db, id)).toMatchObject({ email: "social@test.workbridge", socialLinked: true, emailVerified: true, profile: { category: "" } });
+    expect(() => E.completeSignup(db, { socialEmail: "x", name: "a", role: "client", terms: true, marketing: false }, NOW)).toThrow(/email/);
+    expect(() => E.completeSignup(db, { name: "a", role: "client", terms: true, marketing: false }, NOW)).toThrow(/경로/);
+    expect(E.linkSocial(db, T.client1.email)).toBe(T.client1.id);
+    expect(E.getAccount(db, T.client1.id).socialLinked).toBe(true);
+  });
+  it("메일 다시 보내기는 간격 안이면 보내지 않고, 복귀 의도를 이어받는다", () => {
+    const db = base();
+    E.startEmailSignup(db, "new@test.workbridge", NOW, "B-01");
+    expect(E.resendMail(db, "new@test.workbridge", "인증 메일", NOW + 1000)).toBe("간격");
+    expect(E.resendMail(db, "new@test.workbridge", "인증 메일", NOW + TEST_VALUES.resendGapMs)).toBe("보냄");
+    expect(db.mails.at(-1)!.next).toBe("B-01");
+    // 이전 링크는 만료된다
+    const [first, second] = db.mails.filter((m) => m.to === "new@test.workbridge");
+    expect(E.mailState(db, first.token, "인증 메일", NOW + TEST_VALUES.resendGapMs)).toBe("만료");
+    expect(E.mailState(db, second.token, "인증 메일", NOW + TEST_VALUES.resendGapMs)).toBe("유효");
+    expect(E.resendMail(db, "other@test.workbridge", "인증 메일", NOW)).toBe("보냄");
+    expect(db.mails.at(-1)!.next).toBeUndefined();
+  });
+  it("비밀번호 찾기: 계정이 없어도 같은 결과, 링크는 한 번만", () => {
+    const db = base();
+    const before = db.mails.length;
+    expect(E.requestPasswordReset(db, "nobody@test.workbridge", NOW)).toBe("보냄");
+    expect(db.mails.length).toBe(before);
+    expect(() => E.requestPasswordReset(db, "bad", NOW)).toThrow(/email/);
+    expect(E.requestPasswordReset(db, T.client1.email, NOW)).toBe("보냄");
+    expect(E.requestPasswordReset(db, T.client1.email, NOW + 1)).toBe("간격");
+    const token = db.mails.at(-1)!.token;
+    expect(() => E.resetPassword(db, token, NOW + TEST_VALUES.mailValidMs + 1)).toThrow(/만료/);
+    expect(E.resetPassword(db, token, NOW)).toBe(T.client1.id);
+    expect(E.mailState(db, token, "비밀번호 재설정", NOW)).toBe("사용함");
+    expect(() => E.resetPassword(db, token, NOW)).toThrow(/사용함/);
+  });
+  it("비밀번호와 이메일 형식(시험용 규칙 B2-2)", () => {
+    expect(E.passwordOk("abcd1234")).toBe(true);
+    expect(["abc123", "abcdefgh", "12345678", ""].map(E.passwordOk)).toEqual([false, false, false, false]);
+    expect(E.emailOk("a@b.co")).toBe(true);
+    expect(E.emailOk("a@b")).toBe(false);
+    expect(E.accountByEmail(base(), " CLIENT1@test.workbridge")?.id).toBe(T.client1.id);
   });
 });
 

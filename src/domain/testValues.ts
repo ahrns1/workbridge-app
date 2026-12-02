@@ -13,6 +13,8 @@ export const TEST_VALUES = {
   feeRate: 0,
   /** 인증 메일과 비밀번호 재설정 메일의 유효 기간 */
   mailValidMs: 1 * DAY,
+  /** 메일 다시 보내기 간격(01 예외 2행, 비밀번호 찾기 절 예외 2행) */
+  resendGapMs: 60 * 1000,
 } as const;
 
 export const TEST_VALUES_LABEL = "시험용 값: 정책 아님";

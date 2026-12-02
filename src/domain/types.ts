@@ -24,6 +24,8 @@ export interface Account {
   socialLinked: boolean;
   profile: { category: string; skills: string[]; portfolioNames: string[] };
   createdAt: number;
+  /** 약관 동의 기록(01 단계 4행): 필수 동의 시각과 선택 약관(마케팅 수신) */
+  consent?: { termsAt: number; marketing: boolean };
 }
 
 export interface Budget {
@@ -130,6 +132,10 @@ export interface TestMail {
   token: string;
   createdAt: number;
   expiresAt: number;
+  /** 링크를 쓴 시각. 쓴 링크는 다시 쓰지 못한다(01 비밀번호 찾기 절 단계 4행) */
+  usedAt?: number;
+  /** 가입 뒤 돌아갈 곳(로그인 유도의 복귀 의도, O-07). 인증 메일 링크를 거쳐도 잃지 않게 메일에 둔다 */
+  next?: string;
 }
 
 export interface Db {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { DRAWN_STATES } from "@/copy/model.gen";
 import * as E from "@/domain/engine";
 import { TEST_VALUES_LABEL } from "@/domain/testValues";
+import { ROUTES } from "@/app/routes";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { TEST_ACCOUNTS, type SeedSet } from "@/data/seed";
@@ -64,9 +65,9 @@ export function TestPanel() {
             <ul className="wb-testkit-list">
               {db.mails.length === 0 && <li>받은 메일이 없습니다.</li>}
               {[...db.mails].reverse().map((m) => {
-                const expired = E.openMail(db, m.token, R.now()) === "만료";
-                const href = m.kind === "인증 메일" ? `/signup/verify/?token=${m.token}` : `/password/reset/?token=${m.token}`;
-                return <li key={m.id}><a href={href}>{m.kind}: {m.to}{expired ? " (만료)" : ""}</a></li>;
+                const st = E.mailState(db, m.token, m.kind, R.now());
+                const href = m.kind === "인증 메일" ? ROUTES.signupSteps({ token: m.token }) : ROUTES.passwordReset({ token: m.token });
+                return <li key={m.id}><a href={href} data-testid={`mail-${m.token}`}>{m.kind}: {m.to}{st === "유효" ? "" : ` (${st})`}</a></li>;
               })}
             </ul>
           )}
@@ -115,6 +116,7 @@ function StateJumps() {
   const router = useRouter();
   const go = (j: Jump) => {
     R.resetData(j.seed ?? "기본");
+    if (j.prepare) R.mutate((db, now) => j.prepare!(db, now));
     if (j.account) R.loginAs(TEST_ACCOUNTS[j.account].id);
     else R.logout();
     router.push(j.path(R.read()));

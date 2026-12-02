@@ -1,6 +1,6 @@
 // 묶음 1 표시 함수 시험: 자리표시 채우기, 이름 가리기, 예산 글, 남은 날, 검색과 필터와 정렬, HOME 카드, 같은 분야, 공개 판정, 역할 버튼 도착.
 import { describe, expect, it } from "vitest";
-import { ctaHref } from "@/app/routes";
+import { afterLogin, afterSignup, ctaHref, parseNext } from "@/app/routes";
 import { buildSeed, TEST_ACCOUNTS } from "@/data/seed";
 import * as D from "@/domain/display";
 import type { Account, Project } from "@/domain/types";
@@ -130,5 +130,28 @@ describe("역할 버튼 도착(landing.yaml F-01, F-02, F-05)", () => {
     expect(ctaHref("B-02", acc("partner1"))).toBe("/projects/");
     expect(ctaHref("B-02", acc("client1"))).toBe("/?notice=K-02");
     expect(ctaHref("B-03", acc("client1"))).toBe("/?notice=K-02");
+  });
+});
+
+describe("복귀 의도(O-07 허용 목록)", () => {
+  it("버튼 ID와 프로젝트 ID만 받는다", () => {
+    expect(parseNext("B-02")).toEqual({ cta: "B-02" });
+    expect(parseNext("p-12")).toEqual({ project: "p-12" });
+    for (const bad of ["p-a\n", "p-", "B-04", "b-01", "//x", "p-a/b", "https://example.com", "", null, undefined]) expect(parseNext(bad)).toBeNull();
+  });
+  it("로그인 뒤: 복귀 의도의 화면, 없으면 HOME", () => {
+    expect(afterLogin(null, acc("partner1"))).toBe("/");
+    expect(afterLogin("B-02", acc("partner1"))).toBe("/projects/");
+    expect(afterLogin("B-02", acc("client1"))).toBe("/?notice=K-02");
+    expect(afterLogin("p-3", acc("client1"))).toBe("/projects/view/?id=p-3");
+    expect(afterLogin("javascript:alert(1)", acc("client1"))).toBe("/");
+  });
+  it("가입 뒤: 역할이 원래 행동에 맞으면 원래 화면, 아니면 가입 완료(01 예외 8행)", () => {
+    expect(afterSignup(null, acc("client1"))).toBe("/signup/done/");
+    expect(afterSignup("B-01", acc("client1"))).toBe("/projects/new/?step=1");
+    expect(afterSignup("B-01", acc("partner1"))).toBe("/signup/done/");
+    expect(afterSignup("B-03", acc("partner1"))).toBe("/projects/");
+    expect(afterSignup("p-3", acc("partner1"))).toBe("/projects/view/?id=p-3");
+    expect(afterSignup("p-3", acc("client1"))).toBe("/signup/done/");
   });
 });

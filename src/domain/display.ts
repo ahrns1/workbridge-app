@@ -131,3 +131,9 @@ export function sameCategoryOpen(projects: Project[], p: Project): Project[] {
 
 /** 공개 상태: 등록 검수를 통과한 뒤의 상태. 임시 저장, 검수 중, 보완 요청, 반려는 그 클라이언트만 본다. */
 export const isPublic = (p: Project) => !["임시 저장", "검수 중", "보완 요청", "반려"].includes(p.status);
+
+/**
+ * 분야 선택지. 모델에 분야 목록이 없어 예시 데이터의 분야와 "기타"를 쓴다(확인 항목 B2-3).
+ * 가입의 파트너 분야(묶음 2)와 프로젝트 등록(묶음 3)이 같이 쓴다.
+ */
+export const CATEGORIES = ["웹 개발", "디자인", "영상", "기타"] as const;
