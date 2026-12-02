@@ -61,7 +61,7 @@ function View() {
     <>
       <dl className="kvs c1">
         <div className="kv"><dt data-copy="TX-H20-05">{t("TX-H20-05")}</dt><dd data-testid="confirm-due">{(() => { const due = E.confirmDueAt(c); return due === undefined ? "-" : B5.confirmDue.replace("{date}", ymd(due)).replace("{n}", String(TEST_VALUES.confirmDeadlineMs / DAY_MS)); })()}</dd></div>
-        <div className="kv"><dt data-copy="TX-H20-07">{t("TX-H20-07")}</dt><dd><Pending id="수정 횟수" /> <span data-testid="revision-count">{B5.revisionCount.replace("{n}", String(c.revisionCount ?? 0))}</span></dd></div>
+        <div className="kv"><dt data-copy="TX-H20-07">{t("TX-H20-07")}</dt><dd><Pending id="수정 횟수" /> <span data-testid="revision-count" data-copy="TX-H20-16">{t("TX-H20-16").replace("[횟수]", String(c.revisionCount ?? 0))}</span></dd></div>
       </dl>
       {auto
         ? <div className="box b-info" role="status" data-testid="auto-approved"><Info className="ic" aria-hidden="true" /><div className="box-b"><p data-copy="TX-H20-14">{t("TX-H20-14")}</p></div></div>

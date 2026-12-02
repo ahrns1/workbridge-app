@@ -423,6 +423,7 @@ screens:
       - {t: lbl, id: TX-H04-20, s: "참고 파일"}
       - {t: btn-s, id: TX-H04-21, s: "파일 올리기"}
       - {t: lbl, id: TX-H04-22, s: "필요 기술"}
+      - {t: txt, id: TX-H04-42, s: "쉼표로 나누어 씁니다."}
       - {t: lbl, id: TX-H04-23, s: "예산"}
       - {t: lbl, id: TX-H04-24, s: "고정 금액"}
       - {t: lbl, id: TX-H04-25, s: "금액 범위"}

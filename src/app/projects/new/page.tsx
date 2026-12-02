@@ -259,7 +259,7 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
                           <div className="fld">
                             <label className="lab" htmlFor="f-skills" data-copy="TX-H04-22">{t("TX-H04-22")}</label>
                             <input id="f-skills" className="in" type="text" value={form.skillsText} onChange={(e) => update({ skillsText: e.target.value })} aria-describedby="f-skills-h" />
-                            <p className="help" id="f-skills-h">{B3.skillsHelp}</p>
+                            <p className="help" id="f-skills-h" data-copy="TX-H04-42">{t("TX-H04-42")}</p>
                             {parseSkills(form.skillsText).length > 0 && <div className="chips">{parseSkills(form.skillsText).map((s) => <span key={s} className="chip">{s}</span>)}</div>}
                           </div>
                         </>

@@ -112,7 +112,7 @@ test("핵심 흐름: 결과물 제출, 수정 요청, 재제출, 완료 승인, 
   await partner.locator("#d-note").fill("2차 결과물입니다.");
   await press(partner, "deliverable-send");
   await page.goto(`/contracts/deliverable/?id=${c.id}`);
-  await expect(vis(page, "revision-count")).toContainText("1회");
+  await expect(vis(page, "revision-count")).toHaveText("요청 1회"); // 모델 TX-H20-16 "[횟수]" 치환 확인
   await expect(vis(page, "deliverable").first()).toContainText("2차 결과물입니다.");
   // 완료 승인(확인 상자) -> 진행 화면 완료 보기
   await press(page, "approve");

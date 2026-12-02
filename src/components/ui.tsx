@@ -326,7 +326,7 @@ export function Header({ nav = "role" }: { nav?: "landing" | "role" }) {
 
 /**
  * 운영자 헤더(하이파이 3차 D3-03 가): 로고와 "운영자" 표지는 왼쪽, 운영자 화면 메뉴 4개는 가운데.
- * 모델에 없는 로그아웃은 오른쪽에 둔다(확인 항목 B6-9). 모바일은 메뉴 버튼 안에 메뉴와 로그아웃을 모은다(운영자 화면은 PC만 그렸다, D3-01 가).
+ * 로그아웃(TX-GM-07)은 오른쪽에 둔다(모델 headers.admin, 2026-12-03 03 문서 2.11절 (1)). 모바일은 메뉴 버튼 안에 메뉴와 로그아웃을 모은다(운영자 화면은 PC만 그렸다, D3-01 가).
  */
 const OP_NAV = [
   { copy: "TX-OP-02", href: ROUTES.opReview(), path: "/operator/review" },
