@@ -66,6 +66,24 @@ for (const s of m2.screens) {
   else for (const [st, list] of Object.entries(A)) list.forEach((a) => push(st, a));
 }
 
+// 5. 랜딩 글(H-01, H-11~H-13): landing.yaml에는 문구 ID가 없다. 구역 ID와 wire 블록 순번(1부터)으로 ID를 만든다.
+//    예: LD-L-06-1 = L-06 구역 첫 블록(제목). 안내 띠는 LD-K-01, 역할 버튼은 LD-B-01.
+//    블록의 cond(조건부)는 LANDING_COND에 남긴다. 화면이 조건을 판정한다.
+const land = read("landing.yaml");
+const landing = {};
+const landingCond = {};
+let landingCard = null;
+for (const sec of land.sections) {
+  (sec.wire || []).forEach((b, i) => {
+    const id = `LD-${sec.id}-${i + 1}`;
+    landing[id] = String(b.label);
+    if (b.cond) landingCond[id] = String(b.cond);
+    if (b.type === "card" && b.fields && !landingCard) landingCard = b.fields;
+  });
+}
+for (const n of land.notices || []) landing[`LD-${n.id}`] = String(n.text);
+for (const c of land.ctas || []) landing[`LD-${c.id}`] = String(c.label);
+
 const header = "// 생성물: scripts/gen-model.mjs가 model-snapshot에서 만든다. 손으로 고치지 않는다.\n";
 const body =
   header +
@@ -73,7 +91,11 @@ const body =
   `export const PENDING: Record<string, string> = ${JSON.stringify(pending, null, 1)};\n\n` +
   `export const SCREENS = ${JSON.stringify(screens, null, 1)} as const;\n\n` +
   `export const DRAWN_STATES = ${JSON.stringify(states, null, 1)} as const;\n\n` +
-  `export const ACTIONS: { from: string; el: string; to: string[]; note: string }[] = ${JSON.stringify(actions, null, 1)};\n`;
+  `export const ACTIONS: { from: string; el: string; to: string[]; note: string }[] = ${JSON.stringify(actions, null, 1)};\n\n` +
+  `export const LANDING: Record<string, string> = ${JSON.stringify(landing, null, 1)};\n\n` +
+  `export const LANDING_COND: Record<string, string> = ${JSON.stringify(landingCond, null, 1)};\n\n` +
+  `/** L-06 모집 카드의 칸 글(자리표시 포함). 화면은 대괄호 자리에 값을 채운다. */\n` +
+  `export const LANDING_CARD = ${JSON.stringify(landingCard, null, 1)} as const;\n`;
 mkdirSync(ROOT + "src/copy", { recursive: true });
 writeFileSync(ROOT + "src/copy/model.gen.ts", body);
-console.log(`문구 ${Object.keys(copy).length}, 미확정 표지 ${Object.keys(pending).length}, 화면 ${screens.length}, 그림 상태 ${states.length}, 버튼 이동 ${actions.length}`);
+console.log(`문구 ${Object.keys(copy).length}, 미확정 표지 ${Object.keys(pending).length}, 화면 ${screens.length}, 그림 상태 ${states.length}, 버튼 이동 ${actions.length}, 랜딩 글 ${Object.keys(landing).length}`);

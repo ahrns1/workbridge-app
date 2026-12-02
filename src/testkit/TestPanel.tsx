@@ -1,11 +1,14 @@
 "use client";
 // 테스트 도구 패널(개발 참고 7절). 기능 6개: 계정 전환, 시각 이동, 테스트 메일함, 검수 처리, 상태 바로가기, 예시 데이터.
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DRAWN_STATES } from "@/copy/model.gen";
 import * as E from "@/domain/engine";
 import { TEST_VALUES_LABEL } from "@/domain/testValues";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
-import type { SeedSet } from "@/data/seed";
+import { TEST_ACCOUNTS, type SeedSet } from "@/data/seed";
+import { JUMPS, type Jump } from "./jumps";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -107,7 +110,27 @@ export function TestPanel() {
   );
 }
 
-/** 상태 바로가기: 묶음별 화면을 만들면서 채운다(src/testkit/jumps.ts). */
+/** 상태 바로가기(src/testkit/jumps.ts). 누르면 예시 데이터를 다시 채우고, 그 상태의 계정으로 바꾸고, 화면을 연다. */
 function StateJumps() {
-  return <p className="wb-testkit-cap">그림 상태 71개 바로가기는 화면을 만들면서 채웁니다.</p>;
+  const router = useRouter();
+  const go = (j: Jump) => {
+    R.resetData(j.seed ?? "기본");
+    if (j.account) R.loginAs(TEST_ACCOUNTS[j.account].id);
+    else R.logout();
+    router.push(j.path(R.read()));
+  };
+  return (
+    <div>
+      <ul className="wb-testkit-list">
+        {JUMPS.map((j) => (
+          <li key={j.id}>
+            <button type="button" onClick={() => go(j)} data-testid={`jump-${j.id}`}>
+              {j.id} {DRAWN_STATES.find((d) => d.id === j.id)?.name ?? ""}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="wb-testkit-cap">바로가기는 예시 데이터를 다시 채웁니다. 지금 {JUMPS.length}개 / 그림 상태 {DRAWN_STATES.length}개(나머지는 뒤 묶음에서 더합니다).</p>
+    </div>
+  );
 }

@@ -13,7 +13,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ko">
       <body>
         <TestBanner />
-        <div className="app">{children}</div>
+        {children}
         <TestPanel />
       </body>
     </html>

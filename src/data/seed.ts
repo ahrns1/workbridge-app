@@ -56,14 +56,15 @@ export function buildSeed(now: number, set: SeedSet = "기본"): Db {
 
   // 모집 중 프로젝트(세트에 따라 0개, 1개, 5개)
   const openCount = set === "모집 중 0개" ? 0 : set === "모집 중 1개" ? 1 : 5;
-  const openSpecs: [string, string, string][] = [
-    [C1.id, "쇼핑몰 상품 상세 페이지 개편", "웹 개발"],
-    [C1.id, "모바일 앱 첫 화면 디자인", "디자인"],
-    [C2.id, "예약 관리 대시보드 개발", "웹 개발"],
-    [C2.id, "브랜드 소개 랜딩 페이지 제작", "웹 개발"],
-    [C1.id, "사내 교육 영상 자막 편집", "영상"],
+  // 예산, 기간, 근무 방식, 모집 마감일을 나누어 프로젝트 찾기의 필터와 정렬을 시험할 수 있게 한다(지어낸 값).
+  const openSpecs: [string, string, string, Partial<ProjectInput>][] = [
+    [C1.id, "쇼핑몰 상품 상세 페이지 개편", "웹 개발", {}],
+    [C1.id, "모바일 앱 첫 화면 디자인", "디자인", { budget: { kind: "fixed", min: 800_000 }, period: "2주", recruitDeadline: ymd(now + 5 * DAY) }],
+    [C2.id, "예약 관리 대시보드 개발", "웹 개발", { budget: { kind: "range", min: 3_000_000, max: 4_000_000 }, period: "8주", workMode: "상주", workType: "상주", recruitDeadline: ymd(now + 14 * DAY) }],
+    [C2.id, "브랜드 소개 랜딩 페이지 제작", "웹 개발", { budget: { kind: "none" }, period: "3주", recruitDeadline: ymd(now + 7 * DAY) }],
+    [C1.id, "사내 교육 영상 자막 편집", "영상", { budget: { kind: "fixed", min: 500_000 }, period: "1주", recruitDeadline: ymd(now + 3 * DAY) }],
   ];
-  const openIds = openSpecs.slice(0, openCount).map(([c, title, cat], i) => open(c, project(title, cat, {}, now), t(20 - i)));
+  const openIds = openSpecs.slice(0, openCount).map(([c, title, cat, extra], i) => open(c, project(title, cat, extra, now), t(20 - i)));
   if (openIds[0]) {
     apply(P1.id, openIds[0], 1_400_000, t(15));
     apply(P3.id, openIds[0], 1_600_000, t(14));

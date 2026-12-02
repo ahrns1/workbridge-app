@@ -6,7 +6,7 @@
 - 기술: Next.js(App Router) + TypeScript, 정적 내보내기.
 - 기획 정본: 기획 저장소 `ahrns1/workbridge-planning`의 `서비스개발/00_서비스개발_기획.md`.
 - 화면 정본: 기획 저장소의 `하이파이/wireframe/hifi.html`, `hifi2.html`, `hifi3.html`과 `하이파이/model/screens*.yaml`.
-- 현재 단계: 개발. 묶음 0(공통 틀) 끝. 범위는 묶음 1~4의 23화면과 알림함, 합계 24화면이다.
+- 현재 단계: 개발. 묶음 0(공통 틀), 묶음 1(둘러보기: H-01, H-11~H-13, H-02, H-03) 끝. 범위는 묶음 1~4의 23화면과 알림함, 합계 24화면이다. 뒤 묶음 화면으로 가는 주소는 "개발 묶음 N에서 만듭니다" 안내 화면이 임시로 받는다.
 - 브랜치: Windows 고장 기간에는 `mac-dual-pc-support`만 쓴다.
 
 ## 실행
@@ -17,7 +17,11 @@ npm run dev          # 개발 서버 http://localhost:3000
 npm run build        # 정적 파일을 out/에 만든다
 npm test             # 단위 시험(Vitest)
 npm run gen          # model-snapshot에서 문구 표(src/copy/model.gen.ts)와 CSS(src/styles/hifi.gen.css)를 다시 만든다
+npm run test:e2e     # 흐름 시험(Playwright). 먼저 npm run build. 이 컴퓨터의 Chrome을 임시 프로필로 띄운다
 ```
+
+- 흐름 시험은 `out/`을 `python3 -m http.server`로 띄운다. 캡처는 `test-results/captures/pc|mo/<그림 상태 ID>.png`에 남는다(하이파이 대조용, Git 제외).
+- 랜딩 화면 글(landing.yaml)에는 문구 ID가 없다. 생성기가 구역 ID와 wire 블록 순번으로 `LD-L-06-1` 같은 ID를 만든다. 안내 띠는 `LD-K-01`, 역할 버튼은 `LD-B-01`이다.
 
 - 화면 오른쪽 아래 "테스트 도구"에서 계정 전환, 시각 이동, 테스트 메일함, 검수 처리, 예시 데이터 세트를 고른다.
 - 생성물(`src/copy/model.gen.ts`, `src/styles/hifi.gen.css`)은 손으로 고치지 않는다. 하이파이 모델이 바뀌면 `model-snapshot/`을 갱신하고 `npm run gen`을 실행한다.

@@ -1,6 +1,7 @@
 /* 이번 판 전용 스타일(테스트 데이터판 띠, 테스트 도구). 하이파이에 없는 요소라 토큰만 쓴다. */
 html, body { min-height: 100%; }
-.app { min-height: 100vh; }
+/* 띠(약 30px) 아래의 화면 높이를 채운다. 랜딩 화면은 이 높이 안에서 바닥글을 아래에 붙인다(O-11). */
+.app { min-height: calc(100vh - 30px); }
 .wb-test-banner {
   position: sticky; top: 0; z-index: 50; padding: var(--wb-space-4) var(--wb-space-16);
   background: var(--wb-status-attention-bg); color: var(--wb-status-attention-fg);
@@ -34,3 +35,9 @@ html, body { min-height: 100%; }
 @media (min-width: 1024px) { .gh .wb-mo-only { display: none !important; } }
 @media (max-width: 767px) { .wb-pc-only:not(.gh *) { display: none !important; } }
 @media (min-width: 768px) { .wb-mo-only:not(.gh *) { display: none !important; } }
+
+/* 모바일: 테스트 도구 버튼이 화면 아래 고정 행동 띠(.mbar, 높이 약 72px)를 가리지 않도록 띠 위로 올린다. */
+@media (max-width: 767px) { .wb-testkit { bottom: calc(var(--wb-size-control) + var(--wb-space-40, 40px)); } }
+
+/* 하이파이 모바일 틀은 12열 격자(.g12) 없이 구역을 세로로 쌓는다. 앱은 한 마크업이라 모바일에서 격자 칸을 전폭으로 편다. */
+@media (max-width: 767px) { .g12 > .s3, .g12 > .s4, .g12 > .s8, .g12 > .s9 { grid-column: 1 / -1; } }

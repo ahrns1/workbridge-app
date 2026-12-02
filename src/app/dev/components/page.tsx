@@ -2,7 +2,7 @@
 // 부품 확인 페이지(묶음 0). 하이파이 부품 시트(components.html)와 나란히 보고 대조한다.
 import { useState } from "react";
 import {
-  Actions, AmountTable, Badge, Band, Btn, Choices, Confirm, Empty, Field, Header, Pending, Preparing, RiskBox, Steps, Timeline, Tx, won,
+  Actions, AmountTable, Badge, Band, Btn, Choices, Confirm, Empty, Field, Header, Pending, Preparing, RiskBox, Screen, Steps, Timeline, Tx, won,
 } from "@/components/ui";
 
 const STATUSES = [
@@ -13,8 +13,8 @@ const STATUSES = [
 export default function ComponentsPage() {
   const [pick, setPick] = useState<"fixed" | "range">("fixed");
   return (
-    <>
-      <Header kind="client" unread={2} />
+    <Screen>
+      <Header />
       <main className="wrap pg stack">
         <h1 className="t-h1">부품 확인(묶음 0)</h1>
 
@@ -62,6 +62,6 @@ export default function ComponentsPage() {
           <Preparing what="분쟁 상세" />
         </section>
       </main>
-    </>
+    </Screen>
   );
 }
