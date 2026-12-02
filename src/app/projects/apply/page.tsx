@@ -161,10 +161,11 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
                 </div>
               </section>
               <section className="sec" data-section="S4">
-                <div className="card">
+                <div className="card wb-pc-only">
                   <p className="note" data-copy="TX-H05-12">{t("TX-H05-12")}</p>
-                  <div className="actrow end wb-pc-only">{saved}{button(false)}</div>
+                  <div className="actrow end">{saved}{button(false)}</div>
                 </div>
+                <p className="note wb-mo-only" data-copy="TX-H05-12">{t("TX-H05-12")}</p>
               </section>
             </div>
             <aside className="s4 wb-pc-only">

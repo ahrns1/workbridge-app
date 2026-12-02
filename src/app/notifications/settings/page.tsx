@@ -2,7 +2,7 @@
 // H-26 알림 설정. 정본: screens2.yaml H-26(S2, S3, extra_copy, states, drawn a, b), 04_알림.md 단계 표 5행과 예외 5행, 하이파이 H-26-a, H-26-b.
 // 필수 알림은 끌 수 없다(스위치 비활성). 일반 알림과 마케팅 알림은 바꾸면 바로 저장하고 TX-CM-02를 보인다. 야간 제한은 하이파이 미확정 표지다.
 // 브라우저 푸시 권한은 이번 판이 읽지 않는다. 푸시 권한 거부 안내(H-26-b)는 주소 값 push=denied로 재현한다(확인 항목 B5-11).
-import { Info } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Header, Pending, Screen, t } from "@/components/ui";
@@ -47,7 +47,7 @@ function View() {
               <p className="note" data-copy="TX-H26-02">{t("TX-H26-02")}</p>
               {denied && (
                 <div className="box b-warn" role="status" data-testid="push-denied">
-                  <Info className="ic" aria-hidden="true" />
+                  <TriangleAlert className="ic" aria-hidden="true" />
                   <div className="box-b"><p data-copy="TX-H26-06">{t("TX-H26-06")}</p></div>
                 </div>
               )}

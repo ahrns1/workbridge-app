@@ -93,6 +93,7 @@ function View() {
   const buttons: SideBtn[] = [];
   let head: React.ReactNode = null;
   let notes: React.ReactNode = null;
+  let leadNote: React.ReactNode = null;
   const progressBtn: SideBtn = { key: "progress", kind: "s", copy: "TX-H03-28", href: ROUTES.progress(c.id), testId: "to-progress" };
   if (isClient) {
     if (waiting) {
@@ -100,7 +101,7 @@ function View() {
       else if (!mySigned) buttons.push({ key: "sign", kind: "p", copy: "TX-H08-38", onClick: sign, testId: "sign" });
       buttons.push({ key: "edit", kind: "s", copy: "TX-H08-36", onClick: startEdit, testId: "edit" });
       buttons.push({ key: "cancel", kind: "d", copy: "TX-H08-28", onClick: () => toAsk("cancel"), testId: "cancel" });
-      if (confirmed) notes = <p className="note" data-copy="TX-H08-37">{t("TX-H08-37")}</p>;
+      if (confirmed) leadNote = <p className="note" data-copy="TX-H08-37">{t("TX-H08-37")}</p>;
     } else if (c.status === "결제 대기") {
       head = <p className="note" data-copy="TX-H08-32">{t("TX-H08-32")}</p>;
       buttons.push({ key: "pay", kind: "p", copy: "TX-H08-31", href: ROUTES.pay(c.id), testId: "to-pay" });
@@ -204,6 +205,7 @@ function View() {
       confirm={askBox || undefined}
       buttons={buttons}
       head={head}
+      leadNote={leadNote}
       notes={<>{notes}{warn}{cancelNote}</>}
       main={
         <>

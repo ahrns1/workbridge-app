@@ -74,8 +74,8 @@ function View() {
             <div className="sumrow">
               <h2 className="t-h1" data-testid="applicant-name">{maskName(partner?.name ?? "")}</h2>
               {a.status === "제출됨" ? <Badge status="제출됨" copy="TX-H07-02" /> : <Badge status={a.status} prefix="지원" />}
-              <span className="ph meta">{partner?.profile.category}</span>
             </div>
+            <p className="ph meta">{partner?.profile.category}</p>
           </section>
           <section className="sec" data-section="S3">
             <div className="card">

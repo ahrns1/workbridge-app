@@ -75,12 +75,12 @@ const sideBtn = (b: SideBtn, wide: boolean) => (
  * barNote는 모바일 아래 고정 띠 안 버튼 위의 글이다(H-10-b와 H-10-e 안내). PC 카드에는 cardHead로 따로 둔다.
  * top은 본문 단 위쪽(오류 상자), head는 PC 카드 안과 모바일 본문 끝 버튼 위의 글(headCardMo면 모바일에서도 카드 안, 하이파이 H-20 모바일), cardHead는 PC 카드 안에만 두는 글, barHead는 모바일 띠 안 버튼 앞의 부품(예: 결제 금액).
  */
-export function DetailFrame({ top, confirm, main, buttons, head, headCardMo, cardHead, barNote, notes, section, bar, barMax = 2 }: {
-  top?: ReactNode; confirm?: ReactNode | false; main: ReactNode; buttons: SideBtn[]; head?: ReactNode; headCardMo?: boolean; cardHead?: ReactNode; barNote?: ReactNode; notes?: ReactNode; section: string; bar?: ReactNode; barMax?: number;
+export function DetailFrame({ top, confirm, main, buttons, head, headCardMo, cardHead, barNote, leadNote, notes, section, bar, barMax = 2 }: {
+  top?: ReactNode; confirm?: ReactNode | false; main: ReactNode; buttons: SideBtn[]; head?: ReactNode; headCardMo?: boolean; cardHead?: ReactNode; barNote?: ReactNode; leadNote?: ReactNode; notes?: ReactNode; section: string; bar?: ReactNode; barMax?: number;
 }) {
   const barButtons = buttons.slice(0, barMax);
   const rest = buttons.slice(barMax);
-  const hasSide = buttons.length > 0 || !!confirm || !!head || !!cardHead || !!notes;
+  const hasSide = buttons.length > 0 || !!confirm || !!head || !!cardHead || !!notes || !!leadNote;
   return (
     <>
       <main className="wrap pg">
@@ -89,9 +89,11 @@ export function DetailFrame({ top, confirm, main, buttons, head, headCardMo, car
             <div className="s8 stack">
               {top}
               {main}
-              {((!confirm && rest.length > 0) || notes || head) && (
+              {((!confirm && rest.length > 0) || notes || head || leadNote) && (
                 <section className="sec wb-mo-only" data-section={`${section}-행동`}>
                   {headCardMo && head ? <div className="card">{head}</div> : head}
+                  {/* leadNote: 모바일에서 본문 끝 버튼 위에 두는 안내(H-08-d 하이파이: 고치기 안내 다음 계약 취소). PC는 notes 앞 */}
+                  {leadNote}
                   {!confirm && rest.length > 0 && <div className="acts">{rest.map((b) => sideBtn(b, true))}</div>}
                   {notes}
                 </section>
@@ -104,6 +106,7 @@ export function DetailFrame({ top, confirm, main, buttons, head, headCardMo, car
                     {head}
                     {cardHead}
                     {confirm || (buttons.length > 0 && <div className="acts">{buttons.map((b) => sideBtn(b, true))}</div>)}
+                    {leadNote}
                     {notes}
                   </div>
                 </section>

@@ -3,7 +3,7 @@
 // 정본: screens.yaml H-04(S2~S5, step_copy, states), 02_프로젝트_등록.md 단계 표와 예외 표. 하이파이 H-04-a~e.
 // 주소 값: id(임시 저장, 보완 요청, 모집 중 수정), step(1~3), preview(미리보기), check(입력 검사를 먼저 보임), busy(제출 처리 중 표시).
 // 입력은 단계마다 임시 저장한다(R-01). 모집 중 프로젝트 수정(02 예외)은 같은 화면을 쓰고 저장하지 않고 제출 때 한 번에 반영한다(확인 항목 B3-13).
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -246,7 +246,7 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
                             <div className="frow">
                               <input ref={fileRef} type="file" className="sr" tabIndex={-1} aria-label={t("TX-H04-21")} data-testid="file-input"
                                 onChange={(e) => { addFile(e.target.files?.[0]); e.target.value = ""; }} />
-                              <Btn kind="s" copy="TX-H04-21" onClick={() => fileRef.current?.click()} testId="file-button" />
+                              <Btn kind="s" copy="TX-H04-21" onClick={() => fileRef.current?.click()} testId="file-button"><Upload className="ic" aria-hidden="true" />{t("TX-H04-21")}</Btn>
                               {form.fileNames.map((n) => (
                                 <span key={n} className="chip" data-testid="file-chip">{n}{" "}
                                   <button type="button" className="btn g sm" aria-label={`${n} ${B3.fileRemove}`} onClick={() => update({ fileNames: latest.current.fileNames.filter((x) => x !== n) })}>{B3.fileRemove}</button>
@@ -318,9 +318,8 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
                   {directDeal && <div className="box b-risk" role="alert" data-testid="deal-warning"><div className="box-b"><p className="strong" data-copy="TX-H04-36">{t("TX-H04-36")}</p></div></div>}
                   <p className="strong wb-pc-only" data-copy="TX-H04-16">{t("TX-H04-16")}</p>
                   <p className="strong wb-mo-only" data-copy="TX-H04-39">{t("TX-H04-39")}</p>
-                  <ProjectPreview form={form} clientName={me.name} today={R.now()}>
-                    <p className="note" data-copy="TX-H04-17">{t("TX-H04-17")}</p>
-                  </ProjectPreview>
+                  <ProjectPreview form={form} clientName={me.name} today={R.now()} />
+                  <p className="note" data-copy="TX-H04-17">{t("TX-H04-17")}</p>
                 </section>
               )}
 
