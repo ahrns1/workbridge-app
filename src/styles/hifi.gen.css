@@ -112,6 +112,7 @@ figcaption{font:var(--wb-text-body-strong);margin-bottom:var(--wb-space-8)}
 .btn.g{color:var(--wb-accent-fg);text-decoration:underline}
 .btn.d{color:var(--wb-status-danger-fg);border-color:var(--wb-status-danger-fg)}
 .btn[aria-busy="true"]{cursor:progress}
+.btn.is-dis{background:var(--wb-bg-default);color:var(--wb-fg-default);border:var(--wb-line-1) dashed var(--wb-border-strong);cursor:not-allowed}
 .btn.is-focus{outline:var(--wb-focus) solid var(--wb-accent-emphasis);outline-offset:var(--wb-line-2)}
 .in.is-focus{outline:var(--wb-focus) solid var(--wb-accent-emphasis);outline-offset:var(--wb-line-2)}
 .choice.is-focus{outline:var(--wb-focus) solid var(--wb-accent-emphasis);outline-offset:var(--wb-line-2)}
@@ -307,7 +308,8 @@ a.stp{color:var(--wb-accent-fg);text-decoration:underline}
 .fl{display:inline-flex;align-items:center;min-height:var(--wb-size-control);color:var(--wb-fg-default)}
 .ft-i{font:var(--wb-text-caption);color:var(--wb-fg-muted);margin-top:var(--wb-space-8)}
 @media (prefers-reduced-motion: reduce){*{transition:none}}
-.chips.scroll{flex-wrap:nowrap;overflow:hidden}
+.chips.scroll{min-width:0}
+.chips.scroll .chip{flex:0 0 auto;white-space:nowrap}
 .chip.is-on{background:var(--wb-accent-subtle);border-color:var(--wb-accent-emphasis);color:var(--wb-accent-fg)}
 .who{display:flex;flex-direction:column;gap:var(--wb-space-4);min-width:0}
 .chat{display:flex;flex-direction:column;gap:var(--wb-space-16);padding:var(--wb-space-16);border:var(--wb-line-1) solid var(--wb-border-default);border-radius:var(--wb-radius-lg);background:var(--wb-bg-subtle)}
@@ -347,6 +349,7 @@ svg.st-on{fill:currentColor}
 .sw{position:relative;display:inline-block;width:calc(var(--wb-size-control) * 1.1);height:calc(var(--wb-size-control) * 0.6);border-radius:var(--wb-radius-full);background:var(--wb-border-strong);flex:none}
 .sw.is-on{background:var(--wb-accent-emphasis)}
 .sw.is-dis{opacity:.5}
+.trial{display:inline-flex;align-items:center;padding:var(--wb-space-4) var(--wb-space-8);border:var(--wb-line-1) dashed var(--wb-border-strong);border-radius:var(--wb-radius-sm);font:var(--wb-text-caption);color:var(--wb-fg-default)}
 .sw .knob{position:absolute;top:var(--wb-space-4);left:var(--wb-space-4);width:calc(var(--wb-size-control) * 0.6 - var(--wb-space-8));height:calc(var(--wb-size-control) * 0.6 - var(--wb-space-8));border-radius:var(--wb-radius-full);background:var(--wb-bg-default)}
 .sw.is-on .knob{left:auto;right:var(--wb-space-4)}
 .parts .part{margin:var(--wb-space-24) 0 0}

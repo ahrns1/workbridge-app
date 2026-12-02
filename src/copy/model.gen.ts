@@ -325,6 +325,7 @@ export const COPY: Record<string, string> = {
  "TX-H20-03": "계약: 완료 승인 대기",
  "TX-H20-04": "제출한 결과물",
  "TX-H20-05": "확인 기한",
+ "TX-H20-15": "[날짜]까지(제출 뒤 [일수]일)",
  "TX-H20-06": "확인 기한이 지나면 자동 완료 승인을 합니다.",
  "TX-H20-07": "결과물 수정 요청 횟수",
  "TX-H20-08": "완료 승인",
@@ -356,6 +357,7 @@ export const COPY: Record<string, string> = {
  "TX-H22-08": "정산 내역은 파트너 계정에서 볼 수 있습니다.",
  "TX-H23-01": "리뷰 작성",
  "TX-H23-02": "리뷰 기한",
+ "TX-H23-22": "[날짜]까지(완료 뒤 [일수]일)",
  "TX-H23-03": "전체 별점",
  "TX-H23-04": "항목 평가",
  "TX-H23-05": "후기",
@@ -499,12 +501,10 @@ export const PENDING: Record<string, string> = {
  "제안 금액 필수": "[미확정 제안 금액 필수]",
  "본인 확인": "[미확정 본인 확인]",
  "법인": "[미확정 법인]",
- "확인 기한": "[미확정 확인 기한]",
  "분쟁 기준": "[미확정 분쟁 기준]",
  "분쟁 자료": "[미확정 분쟁 자료]",
  "증빙": "[미확정 증빙]",
  "지급 실패": "[미확정 지급 실패]",
- "리뷰 기한": "[미확정 리뷰 기한]",
  "답글": "[미확정 답글]",
  "알림 보관": "[미확정 알림 보관]",
  "야간": "[미확정 야간]",
@@ -2262,7 +2262,7 @@ export const ACTIONS: { from: string; el: string; to: string[]; note: string }[]
   "to": [
    "state"
   ],
-  "note": "상대가 동의하면 계약 취소(C-04)"
+  "note": "상대 당사자에게 N-38(K8 B, 2026-12-02). 상대가 동의하면 계약 취소(C-04)"
  },
  {
   "from": "H-10-a",
@@ -2302,7 +2302,7 @@ export const ACTIONS: { from: string; el: string; to: string[]; note: string }[]
   "to": [
    "state"
   ],
-  "note": "상대가 동의하면 계약 취소(C-04). 분쟁 중에도 된다"
+  "note": "상대 당사자에게 N-38(K8 B, 2026-12-02). 상대가 동의하면 계약 취소(C-04). 분쟁 중에도 된다"
  },
  {
   "from": "H-10-b",
@@ -2318,7 +2318,7 @@ export const ACTIONS: { from: string; el: string; to: string[]; note: string }[]
   "to": [
    "state"
   ],
-  "note": "상대가 동의하면 계약 취소(C-04)"
+  "note": "상대 당사자에게 N-38(K8 B, 2026-12-02). 상대가 동의하면 계약 취소(C-04)"
  },
  {
   "from": "H-10-c",
@@ -2342,7 +2342,7 @@ export const ACTIONS: { from: string; el: string; to: string[]; note: string }[]
   "to": [
    "state"
   ],
-  "note": "상대가 동의하면 계약 취소(C-04). 완료 승인 대기에서도 된다(05 상태 전이 91행)"
+  "note": "상대 당사자에게 N-38(K8 B, 2026-12-02). 상대가 동의하면 계약 취소(C-04). 완료 승인 대기에서도 된다(05 상태 전이 91행)"
  },
  {
   "from": "H-10-d",
@@ -2382,7 +2382,7 @@ export const ACTIONS: { from: string; el: string; to: string[]; note: string }[]
   "to": [
    "state"
   ],
-  "note": "상대가 동의하면 계약 취소(C-04). 분쟁 중에도 된다"
+  "note": "상대 당사자에게 N-38(K8 B, 2026-12-02). 상대가 동의하면 계약 취소(C-04). 분쟁 중에도 된다"
  },
  {
   "from": "H-10-e",

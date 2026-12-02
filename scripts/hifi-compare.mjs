@@ -27,6 +27,10 @@ for (const f of ["hifi.html", "hifi2.html", "hifi3.html"]) {
   for (const [id, html] of all) {
     await page.evaluate((h) => { document.body.style.cssText = "margin:0;padding:0;width:max-content;background:#fff"; document.body.innerHTML = h; const fr = document.body.firstElementChild; fr.style.zoom = "1"; fr.style.transform = "none"; }, html);
     const el = page.locator(`[data-frame="${id}"]`);
+    // 모바일 고정 띠(.mbar, sticky bottom 0)는 창 아래에 붙는다. 창이 프레임보다 낮으면 띠가 본문 끝 구역을 덮어 찍힌다
+    // (2026-12-02 H-10-b, e 모바일의 합의 취소 구역이 가려져 "하이파이에 없음"으로 판정됐다). 창 높이를 프레임 높이 이상으로 둔다.
+    const h = await el.evaluate((e) => Math.ceil(e.getBoundingClientRect().height));
+    await page.setViewportSize({ width: 1800, height: Math.max(1000, h) });
     const file = path.join(OUT, "hifi", `${id}.png`);
     await el.screenshot({ path: file });
     frames.push({ id, src: f, file });
