@@ -102,6 +102,11 @@ export function TestPanel() {
                 ))}
               </div>
               <p className="wb-testkit-cap">모든 기록을 지우고 고른 예시 데이터로 다시 채웁니다.</p>
+              <label className="wb-testkit-row">
+                <input type="checkbox" checked={db.nextPaymentFails} onChange={(e) => R.mutate((x) => { x.nextPaymentFails = e.target.checked; })} data-testid="fail-next-payment" />
+                다음 모의 결제를 실패로 처리
+              </label>
+              <p className="wb-testkit-cap">결제 화면(H-09)의 결제 실패 상태를 만듭니다. 한 번 실패하면 꺼집니다.</p>
             </div>
           )}
           <p className="wb-testkit-cap">{TEST_VALUES_LABEL}</p>
@@ -117,7 +122,13 @@ function StateJumps() {
   const go = (j: Jump) => {
     R.resetData(j.seed ?? "기본");
     if (j.prepare) R.mutate((db, now) => j.prepare!(db, now));
-    if (j.fresh) R.loginAs(R.mutate((db, now) => createFresh(db, j.fresh!, now)));
+    if (j.fresh) {
+      R.loginAs(R.mutate((db, now) => {
+        const uid = createFresh(db, j.fresh!, now);
+        if (j.noNotifications) db.notifications = db.notifications.filter((n) => n.userId !== uid);
+        return uid;
+      }));
+    }
     else if (j.account) R.loginAs(TEST_ACCOUNTS[j.account].id);
     else R.logout();
     router.push(j.path(R.read()));

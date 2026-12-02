@@ -229,3 +229,27 @@ export function myApplications(db: { applications: Application[]; projects: Proj
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map((application) => ({ application, project: db.projects.find((p) => p.id === application.projectId) ?? null }));
 }
+
+// ---------- 묶음 4: 지원자 목록 ----------
+
+export type ApplicantSort = "지원순" | "제안 금액 낮은순";
+
+/** H-06 정렬: 지원순은 제출 시각이 빠른 순, 제안 금액 낮은순은 금액이 없는 지원을 맨 뒤에 둔다. */
+export function sortApplicants(list: Application[], sort: ApplicantSort): Application[] {
+  const bySubmit = (a: Application, b: Application) => (a.submittedAt ?? 0) - (b.submittedAt ?? 0);
+  if (sort === "지원순") return [...list].sort(bySubmit);
+  return [...list].sort((a, b) => {
+    const x = a.proposedAmount ?? Infinity, y = b.proposedAmount ?? Infinity;
+    return x === y ? bySubmit(a, b) : x < y ? -1 : 1;
+  });
+}
+
+/** H-06 위쪽 표에 보이는 지원 상태와 접힌 묶음의 지원 상태(model screens.yaml H-06 states 기본). 임시 저장은 클라이언트에게 보이지 않는다. */
+export const APPLICANT_MAIN = ["제출됨", "선정", "계약 성립", "계약 불성립"] as const;
+export const APPLICANT_FOLDED = ["미선정", "지원 취소", "지원 종료"] as const;
+
+export function applicantGroups(applications: Application[], projectId: string, sort: ApplicantSort) {
+  const mine = applications.filter((a) => a.projectId === projectId);
+  const pick = (names: readonly string[]) => sortApplicants(mine.filter((a) => names.includes(a.status)), sort);
+  return { main: pick(APPLICANT_MAIN), folded: pick(APPLICANT_FOLDED) };
+}

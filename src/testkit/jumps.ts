@@ -2,11 +2,13 @@
 // 흐름 시험(tests/e2e/states.spec.ts)도 이 표를 읽어 상태마다 필수 문구가 보이는지 확인한다.
 // 묶음마다 그 묶음의 상태를 더한다. 묶음 1: 21개(H-01 6, H-11~H-13 각 2, H-02 2, H-03 7). 묶음 2: 13개(H-14 4, H-15 2, H-27 1, H-28 1, H-29 2, H-30 3).
 // 묶음 3: 14개(H-04 5, H-05 3, H-16 2, H-17 2, H-18 2). 기록이 하나도 없는 새 계정이 필요한 상태(빈 화면)는 fresh로 새 계정을 만들어 로그인한다.
+// 묶음 4: 23개(H-06 2, H-07 2, H-08 4, H-09 3, H-10 7, H-19 2, H-25 3). 모델 그림 상태 71개를 모두 재현한다.
 
 import { ROUTES } from "@/app/routes";
 import * as E from "@/domain/engine";
 import { TEST_ACCOUNTS, type SeedSet } from "@/data/seed";
 import { ymd } from "@/domain/display";
+import { targetEnded } from "@/domain/notify";
 import type { Db } from "@/domain/types";
 
 type AccountKey = keyof typeof TEST_ACCOUNTS;
@@ -18,6 +20,8 @@ export interface Jump {
   account: AccountKey | null;
   /** 기록이 없는 새 계정을 만들어 로그인한다(빈 화면 상태). account는 null로 둔다 */
   fresh?: "client" | "partner";
+  /** fresh 계정의 가입 알림(N-01)을 지운다(알림함 빈 화면 H-25-b) */
+  noNotifications?: boolean;
   seed?: SeedSet;
   /** 예시 데이터를 채운 뒤 더할 기록(메일 등). now는 테스트 도구 시각 */
   prepare?: (db: Db, now: number) => void;
@@ -138,3 +142,64 @@ export const JUMPS: Jump[] = [
   }, path: fixed(ROUTES.myApplications()), expect: ["TX-H18-01", "TX-H18-02", "TX-H18-03", "TX-H18-04", "TX-H18-05", "TX-H18-06", "TX-H18-07", "TX-H18-08", "TX-H18-09", "TX-H18-10", "TX-H18-11", "TX-H18-12", "TX-H18-13", "TX-H18-14", "TX-H18-15", "TX-H18-16"] },
   { id: "H-18-b", account: null, fresh: "partner", path: fixed(ROUTES.myApplications()), expect: ["TX-H18-01", "TX-H18-17", "TX-H18-18"] },
 ];
+
+// ---------- 묶음 4 ----------
+
+const byProject = (db: Db, title: string) => db.projects.find((x) => x.title === title)!;
+const contractOf = (db: Db, title: string) => db.contracts.filter((c) => c.projectId === byProject(db, title).id).at(-1)!;
+const onContract = (title: string, to: (id: string) => string) => (db: Db) => to(contractOf(db, title).id);
+const applicantsOf = (title: string) => (db: Db) => ROUTES.applicants(byProject(db, title).id);
+const appOf = (db: Db, title: string, partner: string) => db.applications.find((a) => a.projectId === byProject(db, title).id && a.partnerId === partner)!;
+const OPEN_TITLE = "쇼핑몰 상품 상세 페이지 개편"; // 지원자 2명(P1, P3)
+const ZERO_TITLE = "모바일 앱 첫 화면 디자인"; // 지원자 0명
+const K1 = "포트폴리오 사이트 리뉴얼"; // 계약 중, 확정 전(P1)
+const K2 = "앱 아이콘 세트 제작"; // 확정 뒤 서명 전(P2)
+const K3 = "회원 관리 기능 추가 개발"; // 결제 대기(P3)
+const RUN = "관리자 페이지 화면 개발"; // 진행 중(P1)
+const WAIT = "상세 페이지 배너 디자인"; // 완료 승인 대기(P2)
+const DISPUTE = "결제 연동 모듈 개발"; // 분쟁(P3)
+const DONE = "블로그 썸네일 템플릿 제작"; // 완료(P2)
+const CUT = "예약 알림 메시지 기능 개발"; // 분쟁 조정 뒤 계약 취소 C-05(P1)
+
+JUMPS.push(
+  { id: "H-06-a", account: "client1", path: applicantsOf(OPEN_TITLE), expect: ["TX-H06-01", "TX-H06-02", "TX-H06-03", "TX-H06-04", "TX-H06-05", "TX-H06-06", "TX-H06-15", "TX-H06-16", "TX-H06-17"] },
+  { id: "H-06-b", account: "client1", path: applicantsOf(ZERO_TITLE), expect: ["TX-H06-01", "TX-H06-18", "TX-H06-19", "TX-H06-20"] },
+  // 포트폴리오 카드가 보이도록 지원서에 포트폴리오 이름을 더한다(예시 데이터의 지원서는 비어 있다)
+  { id: "H-07-a", account: "client1", prepare: (db) => { appOf(db, OPEN_TITLE, P1).portfolioNames = ["정하율 포트폴리오.pdf"]; },
+    path: (db) => ROUTES.application(appOf(db, OPEN_TITLE, P1).id), expect: ["TX-H07-01", "TX-H07-02", "TX-H07-03", "TX-H07-04", "TX-H07-05", "TX-H07-06", "TX-H07-07", "TX-H07-08"] },
+  { id: "H-07-b", account: "client1", path: (db) => ROUTES.application(appOf(db, OPEN_TITLE, P1).id, { confirm: true }), expect: ["TX-H07-10", "TX-H07-11", "TX-H07-12", "TX-H07-13"] },
+  // 파트너 보기: 클라이언트가 확정하고 서명한 뒤(H-08-a)
+  { id: "H-08-a", account: "partner2", prepare: (db, now) => { E.signContract(db, C1, contractOf(db, K2).id, now); },
+    path: onContract(K2, ROUTES.contract), expect: ["TX-H08-01", "TX-H08-02", "TX-H08-05", "TX-H08-19", "TX-H08-20", "TX-H08-22", "TX-H08-21", "TX-H08-23", "TX-H08-24", "TX-H08-25", "TX-H08-26"] },
+  { id: "H-08-b", account: "client1", path: onContract(K3, ROUTES.contract), expect: ["TX-H08-01", "TX-H08-30", "TX-H08-32", "TX-H08-31", "TX-H08-28", "TX-H08-19", "TX-H08-22"] },
+  { id: "H-08-c", account: "client1", path: onContract(K1, ROUTES.contract), expect: ["TX-H08-27", "TX-H08-36", "TX-H08-28", "TX-H08-21"] },
+  { id: "H-08-d", account: "client1", path: onContract(K2, ROUTES.contract), expect: ["TX-H08-38", "TX-H08-36", "TX-H08-37", "TX-H08-28"] },
+  { id: "H-09-a", account: "client1", path: onContract(K3, ROUTES.pay), expect: ["TX-H09-01", "TX-H09-02", "TX-H09-03", "TX-H09-04", "TX-H09-05", "TX-H09-06", "TX-H09-07", "TX-H09-08", "TX-H09-09", "TX-H09-10", "TX-H09-11", "TX-H09-12"] },
+  { id: "H-09-b", account: "client1", path: onContract(K3, ROUTES.payBusy), expect: ["TX-CM-03", "TX-H09-10", "TX-H09-12"] },
+  // 결제 실패: 다음 모의 결제를 실패로 정하고 한 번 결제한다(실패 기록과 N-19가 남는다)
+  { id: "H-09-c", account: "client1", prepare: (db, now) => { db.nextPaymentFails = true; E.payContract(db, C1, contractOf(db, K3).id, now); },
+    path: onContract(K3, ROUTES.pay), expect: ["TX-H09-13", "TX-H09-14", "TX-H09-11"] },
+  { id: "H-10-a", account: "partner1", path: onContract(RUN, ROUTES.progress), expect: ["TX-H10-01", "TX-H10-02", "TX-H10-03", "TX-H10-04", "TX-H10-05", "TX-H10-06", "TX-H10-07", "TX-H10-08", "TX-H10-09"] },
+  { id: "H-10-b", account: "partner3", path: onContract(DISPUTE, ROUTES.progress), expect: ["TX-H10-01", "TX-H10-10", "TX-H10-11", "TX-H10-12", "TX-H10-13", "TX-H10-06", "TX-H10-18", "TX-H10-07"] },
+  { id: "H-10-c", account: "client1", path: onContract(RUN, ROUTES.progress), expect: ["TX-H10-01", "TX-H10-06", "TX-H10-09"] },
+  { id: "H-10-d", account: "client1", path: onContract(WAIT, ROUTES.progress), expect: ["TX-H08-08", "TX-H10-17", "TX-H10-06"] },
+  { id: "H-10-e", account: "client1", path: onContract(DISPUTE, ROUTES.progress), expect: ["TX-H10-10", "TX-H10-11", "TX-H10-12", "TX-H10-13", "TX-H10-18", "TX-H10-07"] },
+  { id: "H-10-f", account: "client1", path: onContract(DONE, ROUTES.progress), expect: ["TX-H08-09", "TX-H10-19", "TX-H10-06"] },
+  { id: "H-10-g", account: "client1", path: onContract(CUT, ROUTES.progress), expect: ["TX-H10-20", "TX-H10-21", "TX-H10-12", "TX-H10-06"] },
+  { id: "H-19-a", account: "client1", path: onContract(DISPUTE, (id) => ROUTES.chat({ contract: id })), expect: ["TX-H19-01", "TX-H19-03"] },
+  // 직거래 경고: 파트너가 전화번호가 든 메시지를 보낸다
+  { id: "H-19-b", account: "client1", prepare: (db, now) => { E.sendMessage(db, TEST_ACCOUNTS.partner3.id, `contract:${contractOf(db, DISPUTE).id}`, "카카오톡으로 연락 주세요. 010-1234-5678", now); },
+    path: onContract(DISPUTE, (id) => ROUTES.chat({ contract: id })), expect: ["TX-H19-04", "TX-H19-05", "TX-H19-01", "TX-H19-03"] },
+  // 알림함: 오래된 절반은 읽음으로 두고, 같은 프로젝트의 새 지원자 3명을 지금 시각으로 더해 한 줄로 묶이게 한다
+  { id: "H-25-a", account: "client1", prepare: (db, now) => {
+    for (const partner of [P1, TEST_ACCOUNTS.partner2.id, TEST_ACCOUNTS.partner3.id]) sub(db, partner, byProject(db, ZERO_TITLE).id, now);
+    const mine = db.notifications.filter((n) => n.userId === C1 && n.createdAt < now);
+    E.markNotificationsRead(db, C1, mine.slice(0, Math.floor(mine.length / 2)).map((n) => n.id), now);
+  }, path: fixed(ROUTES.notifications), expect: ["TX-H25-01", "TX-H25-02", "TX-H25-03"] },
+  { id: "H-25-b", account: null, fresh: "client", noNotifications: true, path: fixed(ROUTES.notifications), expect: ["TX-H25-01", "TX-H25-04", "TX-H25-03"] },
+  // 대상 무효 안내: 모집이 끝난 프로젝트의 추천 알림(N-06)을 누른 직후
+  { id: "H-25-c", account: "partner1", path: (db) => {
+    const n = db.notifications.find((x) => x.userId === P1 && x.eventId === "N-06" && targetEnded(db, x));
+    return ROUTES.notificationsEnded(n?.id ?? "없음");
+  }, expect: ["TX-H25-01", "TX-H25-05", "TX-H25-06"] },
+);

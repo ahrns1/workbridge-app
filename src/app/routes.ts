@@ -38,10 +38,21 @@ export const ROUTES = {
   favorites: "/me/favorites/",
   myApplications: (applicationId?: string) => q("/me/applications/", { id: applicationId }),
   applicants: (projectId: string) => q("/projects/applicants/", { id: projectId }),
+  /** H-07. confirm은 선정 확인 상자를 먼저 보임(H-07-b) */
+  application: (id: string, o: { confirm?: boolean } = {}) => q("/applications/view/", { id, confirm: o.confirm ? "1" : undefined }),
   contract: (id: string) => q("/contracts/view/", { id }),
   pay: (id: string) => q("/contracts/pay/", { id }),
+  /** H-09. busy는 결제 처리 중 표시(H-09-b) */
+  payBusy: (id: string) => q("/contracts/pay/", { id, busy: "1" }),
   progress: (id: string) => q("/contracts/progress/", { id }),
+  /** H-19. 계약 대화방 또는 지원서 대화방 */
+  chat: (thread: { contract?: string; application?: string }) => q("/chat/", thread),
+  /** H-25. ended는 그 알림의 대상이 끝났을 때의 안내를 먼저 보임(H-25-c) */
   notifications: "/notifications/",
+  notificationsEnded: (id: string) => q("/notifications/", { ended: id }),
+  // 묶음 5(준비 중 안내): 결과물 확인 H-20, 분쟁 상세 H-21
+  deliverable: (contractId: string) => q("/contracts/deliverable/", { id: contractId }),
+  dispute: (contractId: string) => q("/contracts/dispute/", { id: contractId }),
   // 범위 밖(준비 중 안내)
   terms: "/terms/",
   privacy: "/privacy/",

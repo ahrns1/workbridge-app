@@ -56,3 +56,13 @@ fieldset.fld{border:0;padding:0;margin:0;min-width:0}
 /* 칩이 많을 때 한 글자씩 접히지 않게 한 줄로 두고 가로로 넘긴다 */
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto}
 .chips.scroll .chip{white-space:nowrap;flex:none}
+
+/* 비활성 버튼(디자인가이드 1.2): 점선 테두리와 흐린 글자. 이유 글은 버튼 아래에 붙는다 */
+.btn.dis { border-style: dashed; border-color: var(--wb-border-strong); background: transparent; color: var(--wb-fg-muted); cursor: not-allowed; }
+/* 묶음 4: 지원자 목록 접힌 묶음, 계약서 고치기 칸, 수정 이력 */
+.fold > summary { cursor: pointer; font: var(--wb-text-body-strong); padding: var(--wb-space-8) 0; }
+.hist { margin: 0; padding-left: var(--wb-space-20); }
+.hist li { margin-bottom: var(--wb-space-4); }
+/* 알림 날짜가 좁은 폭에서 줄바꿈되지 않게 한다. 선택지 묶음의 제목과 첫 선택지 사이를 띄운다 */
+.nrow .meta { white-space: nowrap; }
+fieldset.fld > legend.lab { margin-bottom: var(--wb-space-8); }

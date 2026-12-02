@@ -37,11 +37,14 @@ export type BtnKind = "p" | "s" | "g" | "d";
 interface BtnProps {
   kind?: BtnKind; copy?: string; children?: ReactNode; onClick?: () => void; href?: string;
   wide?: boolean; small?: boolean; busy?: boolean; type?: "button" | "submit"; testId?: string;
+  /** 비활성(디자인가이드 1.2): 점선 테두리, aria-disabled. 누르면 아무 일도 없다. 이유 글은 호출하는 쪽이 붙인다 */
+  disabled?: boolean;
 }
-export function Btn({ kind = "p", copy, children, onClick, href, wide, small, busy, type = "button", testId }: BtnProps) {
-  const cls = ["btn", kind, wide && "wide", small && "sm"].filter(Boolean).join(" ");
+export function Btn({ kind = "p", copy, children, onClick, href, wide, small, busy, type = "button", testId, disabled }: BtnProps) {
+  const cls = ["btn", kind, wide && "wide", small && "sm", disabled && "dis"].filter(Boolean).join(" ");
   const label = busy ? t("TX-CM-03") : children ?? (copy ? t(copy) : "");
   const common = { className: cls, "data-copy": busy ? "TX-CM-03" : copy, "data-testid": testId };
+  if (disabled) return <button type="button" {...common} aria-disabled="true">{label}</button>;
   if (href && !busy) return <Link href={href} {...common}>{label}</Link>;
   return (
     <button type={type} {...common} onClick={busy ? undefined : onClick} aria-busy={busy || undefined} aria-disabled={busy || undefined}>

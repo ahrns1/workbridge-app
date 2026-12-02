@@ -538,10 +538,27 @@ export function sendMessage(db: Db, actorId: string, thread: string, body: strin
   return id;
 }
 
+/** 메시지 신고(05 예외 11행, 개발 참고 9절): 신고 기록만 남긴다. 자기 메시지는 신고하지 않는다. */
 export function reportMessage(db: Db, actorId: string, messageId: string) {
   const m = must(db.messages.find((x) => x.id === messageId), "메시지");
   if (!threadParties(db, m.thread).includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
+  if (m.senderId === actorId) throw new DomainError("INVALID", "자기 메시지는 신고할 수 없음");
   m.reported = true;
+}
+
+/** 대화방 위쪽 "신고"(TX-H19-01): 상대가 보낸 메시지를 모두 신고로 남기고 건수를 돌려준다. 0이면 신고할 메시지가 없다. */
+export function reportThread(db: Db, actorId: string, thread: string): number {
+  if (!threadParties(db, thread).includes(actorId)) throw new DomainError("FORBIDDEN", "대화방 당사자가 아님");
+  const theirs = db.messages.filter((m) => m.thread === thread && m.senderId !== actorId);
+  for (const m of theirs) m.reported = true;
+  return theirs.length;
+}
+
+/** 알림 읽음(04 단계 4행): 그 사용자의 알림만 바꾼다. 이미 읽은 알림은 시각을 바꾸지 않는다. */
+export function markNotificationsRead(db: Db, userId: string, ids: string[], now: number) {
+  for (const n of db.notifications) {
+    if (n.userId === userId && ids.includes(n.id) && !n.readAt) n.readAt = now;
+  }
 }
 
 // ---------- 계정(01) ----------
