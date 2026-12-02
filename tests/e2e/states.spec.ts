@@ -6,10 +6,14 @@ import { jump, noHorizontalOverflow } from "./helpers";
 // 모바일 폭에서는 메뉴 안에 들어가 보이지 않는 글(landing L-01 mobile, 헤더 내 메뉴, 운영자 메뉴 4개는 PC 헤더에만 있고 모바일은 메뉴 버튼 안에 있다)
 const MOBILE_HIDDEN = new Set(["LD-L-01-7", "TX-GH-04", "TX-OP-02", "TX-OP-03", "TX-OP-04", "TX-OP-05"]);
 
+// 하이파이에 태블릿 768 프레임이 있는 상태(hifi.html data-frame "*-tb" 12개)
+const TABLET = /^H-(01|11|12|13)-/;
+
 for (const j of JUMPS) {
   test(`그림 상태 ${j.id}`, async ({ page }, info) => {
+    test.skip(info.project.name === "tb" && !TABLET.test(j.id), "태블릿 프레임 없음");
     await jump(page, j.id);
-    const mobile = info.project.name === "mo";
+    const mobile = info.project.name !== "pc";
     for (const id of j.expect) {
       if (mobile && MOBILE_HIDDEN.has(id)) continue;
       await expect(page.locator(`[data-copy="${id}"]:visible`).first(), `${j.id} 문구 ${id}`).toBeVisible();

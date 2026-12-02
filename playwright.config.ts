@@ -14,6 +14,8 @@ export default defineConfig({
   projects: [
     { name: "pc", use: { viewport: { width: 1440, height: 900 } } },
     { name: "mo", use: { viewport: { width: 390, height: 844 } } },
+    // 태블릿 768: 하이파이가 태블릿 프레임을 그린 상태(H-01, H-11~H-13)만 캡처한다(기획 5절 5항)
+    { name: "tb", use: { viewport: { width: 768, height: 1024 } }, testMatch: /states\.spec\.ts/ },
   ],
   webServer: { command: `python3 -m http.server ${PORT} --bind 127.0.0.1 --directory out`, port: PORT, reuseExistingServer: true },
 });

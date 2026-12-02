@@ -1,0 +1,61 @@
+// 하이파이 대조 묶음 만들기(기획 5절 5항): node scripts/hifi-compare.mjs
+// 1) 하이파이 갤러리(../워크브릿지/하이파이/wireframe/hifi*.html)의 프레임(data-frame)을 원래 폭으로 캡처한다.
+// 2) 흐름 시험이 남긴 앱 캡처(test-results/captures/<폭>/<상태>.png)와 나란히 붙인 그림을 만든다.
+// 앞서 npm run build, npm run test:e2e(-- --project=tb 포함)로 앱 캡처를 만들어 둔다.
+// 출력: test-results/compare/hifi/<프레임>.png, test-results/compare/pairs/<폭>/<상태>.png, test-results/compare/index.json
+import { chromium } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const APP = path.resolve(import.meta.dirname, "..");
+const HIFI = path.resolve(APP, "../워크브릿지/하이파이/wireframe");
+const OUT = path.join(APP, "test-results/compare");
+const WIDTHS = { pc: 1440, tb: 768, mo: 390 };
+const SHOW = { pc: 720, tb: 560, mo: 390 }; // 나란히 그림에서 한쪽 표시 폭
+
+fs.mkdirSync(path.join(OUT, "hifi"), { recursive: true });
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const page = await browser.newPage({ viewport: { width: 1800, height: 1000 } });
+const frames = [];
+for (const f of ["hifi.html", "hifi2.html", "hifi3.html"]) {
+  await page.goto(pathToFileURL(path.join(HIFI, f)).href);
+  // 갤러리는 프레임을 좁은 칸에 넣고 넘침을 자른다. 원래 폭으로 보이게 칸을 푼다.
+  await page.addStyleTag({ content: ".pair{display:block!important}.pair figure{max-width:none!important}.vp{overflow:visible!important}" });
+  await page.evaluate(() => document.fonts.ready);
+  const ids = await page.$$eval("[data-frame]", (els) => els.map((e) => e.getAttribute("data-frame")));
+  for (const id of ids) {
+    const el = page.locator(`[data-frame="${id}"]`);
+    const file = path.join(OUT, "hifi", `${id}.png`);
+    await el.screenshot({ path: file });
+    frames.push({ id, src: f, file });
+  }
+}
+
+const index = [];
+for (const { id, src } of frames) {
+  const m = id.match(/^(H-\d+-[a-z0-9]+)-(pc|tb|mo)$/);
+  if (!m) continue;
+  const [, state, w] = m;
+  const app = path.join(APP, "test-results/captures", w, `${state}.png`);
+  const hifi = path.join(OUT, "hifi", `${id}.png`);
+  const row = { state, width: w, src, hifi: path.relative(APP, hifi), app: fs.existsSync(app) ? path.relative(APP, app) : null, pair: null };
+  if (row.app) {
+    const dir = path.join(OUT, "pairs", w);
+    fs.mkdirSync(dir, { recursive: true });
+    const img = (p) => `data:image/png;base64,${fs.readFileSync(p).toString("base64")}`;
+    const html = `<style>body{margin:0;font:16px sans-serif;background:#fff}.r{display:flex;gap:24px;padding:12px;align-items:flex-start}.c{width:${SHOW[w]}px}.c b{display:block;margin-bottom:6px}img{width:100%;border:1px solid #999}</style>
+<div class="r"><div class="c"><b>하이파이 ${id}</b><img src="${img(hifi)}"></div><div class="c"><b>앱 ${w} ${WIDTHS[w]} ${state}</b><img src="${img(app)}"></div></div>`;
+    await page.setViewportSize({ width: SHOW[w] * 2 + 60, height: 800 });
+    await page.setContent(html);
+    await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+    row.pair = path.relative(APP, path.join(dir, `${state}.png`));
+    await page.screenshot({ path: path.join(APP, row.pair), fullPage: true });
+  }
+  index.push(row);
+}
+fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1));
+await browser.close();
+const miss = index.filter((r) => !r.app);
+console.log(`하이파이 프레임 ${frames.length}, 대조 그림 ${index.length - miss.length}, 앱 캡처 없음 ${miss.length}`);
+for (const r of miss) console.log(`  앱 캡처 없음: ${r.state} ${r.width}`);
