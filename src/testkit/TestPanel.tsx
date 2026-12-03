@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DRAWN_STATES } from "@/copy/model.gen";
 import * as E from "@/domain/engine";
 import { TEST_VALUES_LABEL } from "@/domain/testValues";
-import { ROUTES } from "@/app/routes";
+import { ROUTES, withBase } from "@/app/routes";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { TEST_ACCOUNTS, type SeedSet } from "@/data/seed";
@@ -67,7 +67,7 @@ export function TestPanel() {
               {[...db.mails].reverse().map((m) => {
                 const st = E.mailState(db, m.token, m.kind, R.now());
                 const href = m.kind === "인증 메일" ? ROUTES.signupSteps({ token: m.token }) : ROUTES.passwordReset({ token: m.token });
-                return <li key={m.id}><a href={href} data-testid={`mail-${m.token}`}>{m.kind}: {m.to}{st === "유효" ? "" : ` (${st})`}</a></li>;
+                return <li key={m.id}><a href={withBase(href)} data-testid={`mail-${m.token}`}>{m.kind}: {m.to}{st === "유효" ? "" : ` (${st})`}</a></li>;
               })}
             </ul>
           )}

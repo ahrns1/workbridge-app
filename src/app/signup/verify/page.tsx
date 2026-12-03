@@ -6,7 +6,7 @@
 import { ChevronDown } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { ROUTES, afterSignup } from "@/app/routes";
+import { ROUTES, afterSignup, withBase } from "@/app/routes";
 import { FormColumn, useGuestOnly } from "@/components/auth";
 import { Blocked, Choices, Field, Header, Pending, Screen, Tx } from "@/components/ui";
 import * as R from "@/data/repository";
@@ -77,7 +77,7 @@ function Steps() {
           <fieldset className="fld">
             <legend className="lab">약관 동의</legend>
             <label className="chk"><input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} data-testid="terms" /> [필수] 이용약관과 개인정보처리방침에 동의합니다.</label>
-            <p className="help"><a href={ROUTES.terms}>이용약관</a>, <a href={ROUTES.privacy}>개인정보처리방침</a></p>
+            <p className="help"><a href={withBase(ROUTES.terms)}>이용약관</a>, <a href={withBase(ROUTES.privacy)}>개인정보처리방침</a></p>
             <label className="chk"><input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} /> [선택] 마케팅 정보 수신에 동의합니다.</label>
             {!terms && <p className="help" id="terms-help" data-testid="terms-help">필수 약관에 동의해야 합니다.</p>}
           </fieldset>

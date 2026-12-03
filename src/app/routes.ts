@@ -1,6 +1,9 @@
 // 경로 표(개발 참고 5절). 정적 내보내기라 끝 슬래시를 붙이고 ID는 쿼리 문자열로 넘긴다.
 import type { Account } from "@/domain/types";
 
+/** Link를 쓰지 않는 <a href>에 하위 경로를 붙인다(GitHub Pages 배포, next.config.ts basePath와 같은 값). */
+export const withBase = (href: string) => `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}${href}`;
+
 const q = (path: string, params: Record<string, string | undefined>) => {
   const s = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) s.set(k, v);
