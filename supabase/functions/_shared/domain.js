@@ -1672,6 +1672,76 @@ function runCommand(db, actorId, name, args, ctx) {
   applyDeadlines(db, ctx.now);
   return r;
 }
+
+// src/domain/redact.ts
+var PUBLIC_STATUSES = /* @__PURE__ */ new Set(["\uBAA8\uC9D1 \uC911", "\uBAA8\uC9D1 \uB9C8\uAC10", "\uBB34\uC9C0\uC6D0 \uC885\uB8CC", "\uACC4\uC57D \uC911", "\uC9C4\uD589 \uC911", "\uC644\uB8CC"]);
+function publicAccount(a) {
+  return {
+    id: a.id,
+    email: "",
+    name: a.name,
+    role: a.role,
+    emailVerified: false,
+    socialLinked: false,
+    profile: a.profile,
+    createdAt: a.createdAt
+  };
+}
+function isThreadParty(db, thread, viewerId) {
+  const [kind, id] = thread.split(":");
+  if (kind === "contract") {
+    const c = db.contracts.find((x) => x.id === id);
+    return !!c && (c.clientId === viewerId || c.partnerId === viewerId);
+  }
+  if (kind === "application") {
+    const a = db.applications.find((x) => x.id === id);
+    if (!a) return false;
+    if (a.partnerId === viewerId) return true;
+    return db.projects.find((p) => p.id === a.projectId)?.clientId === viewerId;
+  }
+  return false;
+}
+function redact(db, viewerId, opt = {}) {
+  const viewer = viewerId ? db.accounts.find((a) => a.id === viewerId) ?? null : null;
+  if (viewer?.role === "operator") return structuredClone(db);
+  const me = viewer?.id ?? null;
+  const showMails = !!opt.testTools;
+  const contracts = me ? db.contracts.filter((c) => c.clientId === me || c.partnerId === me) : [];
+  const contractIds = new Set(contracts.map((c) => c.id));
+  const myAppProjectIds = new Set(me ? db.applications.filter((a) => a.partnerId === me).map((a) => a.projectId) : []);
+  const myContractProjectIds = new Set(contracts.map((c) => c.projectId));
+  const projects = db.projects.filter((p) => PUBLIC_STATUSES.has(p.status) || p.clientId === me || myAppProjectIds.has(p.id) || myContractProjectIds.has(p.id));
+  const myProjectIds = new Set(me ? db.projects.filter((p) => p.clientId === me).map((p) => p.id) : []);
+  const applications = me ? db.applications.filter((a) => a.partnerId === me || myProjectIds.has(a.projectId) && a.status !== "\uC784\uC2DC \uC800\uC7A5") : [];
+  const reviews = db.reviews.filter((r) => r.publishedAt != null && !r.hidden || me != null && (r.authorId === me || r.targetId === me && r.publishedAt != null));
+  const visibleIds = /* @__PURE__ */ new Set();
+  if (me) db.accounts.forEach((a) => visibleIds.add(a.id));
+  else {
+    projects.forEach((p) => visibleIds.add(p.clientId));
+    reviews.forEach((r) => {
+      visibleIds.add(r.authorId);
+      visibleIds.add(r.targetId);
+    });
+  }
+  const accounts = db.accounts.filter((a) => visibleIds.has(a.id)).map((a) => a.id === me ? structuredClone(a) : publicAccount(a));
+  return structuredClone({
+    schemaVersion: db.schemaVersion,
+    seq: db.seq,
+    accounts,
+    projects,
+    applications,
+    contracts,
+    payments: db.payments.filter((p) => contractIds.has(p.contractId)),
+    settlements: db.settlements.filter((s) => contractIds.has(s.contractId)),
+    reviews,
+    notifications: me ? db.notifications.filter((n) => n.userId === me) : [],
+    messages: me ? db.messages.filter((m) => isThreadParty(db, m.thread, me)) : [],
+    favorites: me ? db.favorites.filter((f) => f.partnerId === me) : [],
+    mails: showMails ? db.mails : [],
+    requestKeys: showMails ? db.requestKeys : {},
+    nextPaymentFails: db.nextPaymentFails
+  });
+}
 export {
   COMMANDS,
   DomainError,
@@ -1680,5 +1750,6 @@ export {
   buildSeed,
   isCommandName,
   kstYmd,
+  redact,
   runCommand
 };
