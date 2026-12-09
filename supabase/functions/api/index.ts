@@ -2,7 +2,7 @@
 // - 실행자는 브라우저가 정하지 않는다. 로그인 토큰의 메일로 Db 계정을 찾는다.
 // - 저장은 버전 비교(update ... where version = 읽은 값)와 재시도 최대 12회, 무작위 기다림(설계 9절의 3회에서 늘림: 동시 20건 시험에서 3회는 14건 실패).
 // - 응답의 Db는 redact로 거른다. 서버 전용 명령(payContract)은 여기서 받지 않는다.
-// 비밀 값(환경변수): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY(자동), TEST_TOOLS("on"이면 시험 도구), TEST_PASSWORD, SEED_TOKEN.
+// 비밀 값(환경변수): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY(자동), TEST_TOOLS("on"이면 시험 도구), TEST_PASSWORD, SEED_TOKEN, TOSS_SECRET_KEY(가결제).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { buildSeed, DomainError, E, isCommandName, kstYmd, redact, runCommand, SERVER_INTERNAL, type CommandContext } from "../_shared/domain.js";
 
@@ -154,6 +154,174 @@ async function seedAuth(sb: SupabaseClient, req: Request) {
   return { ok: true, made, total: s.db.accounts.length };
 }
 
+// ---------- 가결제(설계 09 문서 7절, 14절 5) ----------
+// 순서: payPrepare(주문 준비) -> 브라우저 토스 결제창 -> payConfirm(승인) 또는 payFail(실패 복귀).
+// 계약 반영은 payContract를 internal로 부른다. 요청 키는 `pay:<orderId>`라서 같은 주문은 한 번만 반영된다.
+// 비밀 값: TOSS_SECRET_KEY(사용자가 대시보드에 직접 넣는다. 코드와 채팅에 쓰지 않는다).
+
+/** 결제 전용 오류. 화면은 code로 오류 상자를 고른다(PAY_CONFIG: 설정 없음, PAY_APPLY: 승인됐지만 반영 실패) */
+class PayError extends Error {
+  constructor(public code: "PAY_CONFIG" | "PAY_APPLY", message: string) { super(message); }
+}
+
+type Order = { order_id: string; contract_id: string; amount: number; status: string; payment_key: string | null };
+
+async function orderOf(sb: SupabaseClient, orderId: unknown): Promise<Order> {
+  if (typeof orderId !== "string" || !/^[A-Za-z0-9_=-]{6,64}$/.test(orderId)) throw new DomainError("INVALID", "주문 번호");
+  const { data, error } = await sb.from("orders").select("order_id, contract_id, amount, status, payment_key").eq("order_id", orderId).maybeSingle();
+  if (error) throw new Error(`orders 읽기 실패: ${error.message}`);
+  if (!data) throw new DomainError("NOT_FOUND", "주문 없음");
+  return data as Order;
+}
+
+/** 주문의 계약을 찾고 실행자가 그 계약 클라이언트인지 본다. 운영자는 allowOperator일 때만 */
+function contractFor(db: Db, actor: string | null, contractId: string, allowOperator = false) {
+  if (!actor) throw new DomainError("FORBIDDEN", "로그인 필요");
+  const c = db.contracts.find((x) => x.id === contractId);
+  if (!c) throw new DomainError("NOT_FOUND", "계약 없음");
+  const isOperator = db.accounts.find((a) => a.id === actor)?.role === "operator";
+  if (c.clientId !== actor && !(allowOperator && isOperator)) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
+  return c;
+}
+
+async function setOrder(sb: SupabaseClient, orderId: string, from: string[], patch: Record<string, unknown>): Promise<boolean> {
+  const { data, error } = await sb.from("orders").update(patch).eq("order_id", orderId).in("status", from).select("order_id");
+  if (error) throw new Error(`orders 저장 실패: ${error.message}`);
+  return (data?.length ?? 0) > 0;
+}
+
+/** 결제 결과를 계약에 반영한다(버전 비교 저장). 실행자는 계약 클라이언트로 고정한다. */
+async function applyPay(sb: SupabaseClient, req: Request, order: Order, result: "성공" | "실패", resetTestFail = false) {
+  for (let i = 0; i < MAX_TRY; i++) {
+    const s = await load(sb);
+    const actor = await actorOf(sb, req, s.db);
+    const c = s.db.contracts.find((x) => x.id === order.contract_id);
+    if (!c) throw new DomainError("NOT_FOUND", "계약 없음");
+    const db = structuredClone(s.db);
+    if (resetTestFail) db.nextPaymentFails = false;
+    const r = runCommand(db, c.clientId, "payContract", { contractId: c.id, requestKey: `pay:${order.order_id}`, result }, { ...ctxOf(s.offset), internal: true });
+    const v = await save(sb, s, db);
+    if (v !== null) return { ok: true, result: r, version: v, offset: s.offset, actor, db: view(db, actor) };
+    await backoff(i);
+  }
+  throw new Error("저장 충돌이 계속됨");
+}
+
+/** 1 준비: 금액은 서버가 계약 조건에서 정한다. 결제 대기 계약 하나에 준비 주문은 하나만 둔다 */
+async function payPrepare(sb: SupabaseClient, req: Request, body: { contractId?: unknown }) {
+  const s = await load(sb);
+  const actor = await actorOf(sb, req, s.db);
+  if (typeof body.contractId !== "string") throw new DomainError("INVALID", "계약 ID");
+  const now = ctxOf(s.offset).now;
+  const fresh = structuredClone(s.db);
+  E.applyDeadlines(fresh, now); // 결제 기한이 지난 계약에는 주문을 만들지 않는다
+  const c = contractFor(fresh, actor, body.contractId);
+  if (c.status !== "결제 대기") throw new DomainError("BAD_STATE", `계약이 결제 대기가 아님: ${c.status}`);
+  const amount = c.terms.amount ?? 0;
+  if (!Number.isInteger(amount) || amount <= 0) throw new DomainError("INVALID", "계약 금액");
+  const orderName = `워크브릿지 계약 ${c.id}`.slice(0, 100);
+  const old = await sb.from("orders").select("order_id, amount").eq("contract_id", c.id).eq("status", "준비").maybeSingle();
+  if (old.error) throw new Error(`orders 읽기 실패: ${old.error.message}`);
+  if (old.data && old.data.amount === amount) return { ok: true, orderId: old.data.order_id, amount, orderName };
+  if (old.data) await setOrder(sb, old.data.order_id, ["준비"], { status: "실패" }); // 금액이 바뀐 낡은 주문
+  const orderId = `wb-${crypto.randomUUID()}`;
+  const ins = await sb.from("orders").insert({ order_id: orderId, contract_id: c.id, amount, status: "준비" });
+  if (ins.error?.code === "23505") return payPrepare(sb, req, body); // 동시에 다른 요청이 먼저 만들었다
+  if (ins.error) throw new Error(`orders 저장 실패: ${ins.error.message}`);
+  return { ok: true, orderId, amount, orderName };
+}
+
+/** 토스 승인 API. 성공(DONE)이면 "성공", 결제 거절이면 "실패". 설정 오류와 일시 오류는 던진다(주문 상태를 바꾸지 않는다) */
+async function tossConfirm(order: Order, paymentKey: string, testFail: boolean): Promise<"성공" | "실패"> {
+  const sk = Deno.env.get("TOSS_SECRET_KEY");
+  if (!sk) throw new PayError("PAY_CONFIG", "결제 설정이 아직 없습니다(TOSS_SECRET_KEY)");
+  const h: Record<string, string> = {
+    "Authorization": `Basic ${btoa(`${sk}:`)}`,
+    "Content-Type": "application/json",
+    "Idempotency-Key": order.order_id,
+  };
+  // 시험 도구 "다음 결제 실패"는 토스 테스트 헤더로 카드 거절을 재현한다(테스트 키에서만 동작)
+  if (testFail && sk.startsWith("test_")) h["TossPayments-Test-Code"] = "INVALID_REJECT_CARD";
+  for (let i = 0; i < 3; i++) {
+    const res = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
+      method: "POST", headers: h, body: JSON.stringify({ paymentKey, orderId: order.order_id, amount: order.amount }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (j.status === "DONE" && j.orderId === order.order_id && j.totalAmount === order.amount) return "성공";
+      throw new Error(`토스 승인 응답 불일치: ${j.status}`);
+    }
+    if (res.status === 409) { await backoff(i + 2); continue; } // IDEMPOTENT_REQUEST_PROCESSING: 다시 묻는다
+    if (res.status === 401 || res.status === 403 || res.status >= 500) throw new Error(`토스 승인 ${res.status} ${j.code ?? ""}`);
+    console.warn("토스 승인 거절", res.status, j.code);
+    return "실패";
+  }
+  throw new Error("토스 승인 처리 중이 계속됨");
+}
+
+/** 3 승인: 복귀 쿼리의 paymentKey, orderId, amount. 금액이 주문과 다르면 거부한다 */
+async function payConfirm(sb: SupabaseClient, req: Request, body: { orderId?: unknown; paymentKey?: unknown; amount?: unknown }) {
+  const order = await orderOf(sb, body.orderId);
+  const s = await load(sb);
+  const actor = await actorOf(sb, req, s.db);
+  contractFor(s.db, actor, order.contract_id, order.status === "승인됨-반영 실패");
+  const done = (result: "성공" | "실패") => ({ ok: true, result, version: s.version, offset: s.offset, actor, db: view(s.db, actor) });
+  if (order.status === "완료") return done("성공"); // 새로고침, 두 번 누름: 첫 결과
+  if (order.status === "실패") return done("실패");
+  if (order.status === "승인됨-반영 실패") return reapply(sb, req, order); // 토스 재승인 없이 명령만 다시
+  if (typeof body.paymentKey !== "string" || body.paymentKey.length === 0 || body.paymentKey.length > 200) throw new DomainError("INVALID", "결제 키");
+  if (Number(body.amount) !== order.amount) throw new DomainError("INVALID", "결제 금액이 주문과 다름");
+  const testFail = TEST_TOOLS && s.db.nextPaymentFails === true;
+  const result = await tossConfirm(order, body.paymentKey, testFail);
+  if (result === "실패") {
+    if (!(await setOrder(sb, order.order_id, ["준비"], { status: "실패" }))) return payConfirm(sb, req, body);
+    return applyPay(sb, req, order, "실패", testFail);
+  }
+  // 승인 성공. 반영이 실패하면 주문을 "승인됨-반영 실패"로 두고 오류를 돌려준다(화면 오류 상자)
+  try {
+    const out = await applyPay(sb, req, order, "성공");
+    await setOrder(sb, order.order_id, ["준비", "승인됨-반영 실패"], { status: "완료", payment_key: body.paymentKey });
+    return out;
+  } catch (e) {
+    await setOrder(sb, order.order_id, ["준비"], { status: "승인됨-반영 실패", payment_key: body.paymentKey });
+    if (e instanceof DomainError) throw new PayError("PAY_APPLY", `결제는 승인됐지만 계약 반영 실패: ${e.message}`);
+    throw e;
+  }
+}
+
+async function reapply(sb: SupabaseClient, req: Request, order: Order) {
+  try {
+    const out = await applyPay(sb, req, order, "성공");
+    await setOrder(sb, order.order_id, ["승인됨-반영 실패"], { status: "완료" });
+    return out;
+  } catch (e) {
+    if (e instanceof DomainError) throw new PayError("PAY_APPLY", `계약 반영 다시 실패: ${e.message}`);
+    throw e;
+  }
+}
+
+/** 4 실패 복귀: 준비 주문일 때만 실패로 바꾸고 N-19. 새로고침은 아무것도 바꾸지 않는다 */
+async function payFail(sb: SupabaseClient, req: Request, body: { orderId?: unknown }) {
+  const order = await orderOf(sb, body.orderId);
+  const s = await load(sb);
+  const actor = await actorOf(sb, req, s.db);
+  contractFor(s.db, actor, order.contract_id);
+  if (order.status !== "준비" || !(await setOrder(sb, order.order_id, ["준비"], { status: "실패" }))) {
+    return { ok: true, result: order.status === "완료" ? "성공" : "실패", version: s.version, offset: s.offset, actor, db: view(s.db, actor) };
+  }
+  return applyPay(sb, req, order, "실패");
+}
+
+/** 운영자: 승인됐지만 반영 못 한 주문 목록. 각 주문은 payConfirm(orderId)로 다시 반영한다 */
+async function payPending(sb: SupabaseClient, req: Request) {
+  const s = await load(sb);
+  const actor = await actorOf(sb, req, s.db);
+  if (s.db.accounts.find((a) => a.id === actor)?.role !== "operator") throw new DomainError("FORBIDDEN", "운영자만");
+  const { data, error } = await sb.from("orders").select("order_id, contract_id, amount, created_at").eq("status", "승인됨-반영 실패").order("created_at");
+  if (error) throw new Error(error.message);
+  return { ok: true, orders: data ?? [] };
+}
+
 Deno.serve(async (req) => {
   const h = headers(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
@@ -168,11 +336,15 @@ Deno.serve(async (req) => {
       : op === "exec" ? await exec(sb, req, body)
       : op === "clock" ? await clock(sb, req, body)
       : op === "seedAuth" ? await seedAuth(sb, req)
+      : op === "payPrepare" ? await payPrepare(sb, req, body)
+      : op === "payConfirm" ? await payConfirm(sb, req, body)
+      : op === "payFail" ? await payFail(sb, req, body)
+      : op === "payPending" ? await payPending(sb, req)
       : null;
     if (!out) return new Response(JSON.stringify({ ok: false, code: "INVALID" }), { status: 400, headers: h });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
-    if (e instanceof DomainError) return new Response(JSON.stringify({ ok: false, code: e.code, message: e.message }), { status: 200, headers: h });
+    if (e instanceof DomainError || e instanceof PayError) return new Response(JSON.stringify({ ok: false, code: e.code, message: e.message }), { status: 200, headers: h });
     console.error(e);
     return new Response(JSON.stringify({ ok: false, code: "SERVER" }), { status: 500, headers: h });
   }
