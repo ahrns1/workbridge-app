@@ -450,7 +450,7 @@ export function Pending({ id }: { id: string }) {
 
 // ---------- 이번 판 전용 ----------
 
-/** 테스트 데이터판 띠: 모든 화면 위쪽에 늘 보인다(기획 5절 7항). 서버판은 실제 저장과 토스 테스트 결제가 있어 글을 바꾼다 */
+/** 테스트 데이터판 띠: 모든 화면 위쪽에 늘 보인다(기획 5절 7항). 서버판은 08 계획 문서 8절 문구를 쓴다 */
 export function TestBanner() {
   return (
     <div className="wb-test-banner" role="note" data-testid="test-banner">

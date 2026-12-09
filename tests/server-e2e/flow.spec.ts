@@ -128,7 +128,7 @@ test("서버판 핵심 흐름: 등록, 검수, 지원, 선정, 확정, 양측 �
 test("서버판 안내: 상단 띠 글, 가입 화면 대신 시험 계정 안내, 세션 만료 뒤 다시 로그인 안내", async ({ browser }) => {
   const guest = await (await browser.newContext()).newPage();
   await guest.goto("/");
-  await expect(guest.getByTestId("test-banner")).toContainText("토스 테스트 결제");
+  await expect(guest.getByTestId("test-banner")).toHaveText("수업 시연용 테스트판입니다. 실제 결제와 정산이 일어나지 않습니다.");
   for (const path of ["/signup/", "/signup/social/?mode=signup", "/signup/verify/", "/signup/done/"]) {
     await guest.goto(path);
     await expect(guest.getByTestId("server-signup"), path).toBeVisible();
