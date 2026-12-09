@@ -7,7 +7,7 @@ import { destinationOf } from "@/domain/notify";
 import { TEST_VALUES } from "@/domain/testValues";
 import type { Db } from "@/domain/types";
 
-const NOW = new Date("2026-12-02T10:00:00").getTime();
+const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const DAY = 86_400_000;
 const C1 = T.client1.id, P1 = T.partner1.id, P3 = T.partner3.id, OP = T.operator.id;
 const events = (db: Db, from: number) => db.notifications.slice(from).map((n) => `${n.eventId}:${n.userId}`).sort();

@@ -2,6 +2,7 @@
 // 정본: 기획 저장소 00_유저플로우_개요.md 7.1(프로젝트), 7.2(지원), 05_계약_결제.md "계약 상태 전이", 04_알림.md 이벤트 표.
 // 모든 명령은 db 사본을 받아 바꾼 뒤 돌려준다. 호출하는 쪽(Repository)이 저장한다.
 
+import { kstEndOfDay, kstYmd } from "./kst";
 import { TEST_VALUES } from "./testValues";
 import {
   type Account, type Application, type CancelType, type Contract, type Db, type Message, type Project, type Review, type Role, type TestMail,
@@ -180,10 +181,7 @@ export function editOpenProject(db: Db, actorId: string, projectId: string, inpu
   if (core) notify(db, validApplications(db, p.id).map((a) => a.partnerId), "N-05", "project", p.id, now);
 }
 
-const ymdOf = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const ymdOf = (t: number) => kstYmd(t);
 
 /** 02 단계 표 2행: 파일 형식과 크기 확인. 통과하면 null, 아니면 이유(시험용 값, 확인 항목 B3-7). */
 export function validateUpload(name: string, size: number): null | "형식" | "크기" {
@@ -496,7 +494,7 @@ export function payContract(db: Db, actorId: string, contractId: string, now: nu
 
 // ---------- 기한(00 R-08) ----------
 
-const endOfDay = (ymd: string) => new Date(`${ymd}T23:59:59.999`).getTime();
+const endOfDay = (ymd: string) => kstEndOfDay(ymd);
 
 /** 기한 규칙을 판정한다. Repository의 읽기 진입점과 시각 이동 직후에 부른다. 지난 기한으로 바뀐 상태는 되돌리지 않는다. */
 export function applyDeadlines(db: Db, now: number): boolean {

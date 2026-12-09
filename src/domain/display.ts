@@ -1,6 +1,7 @@
 // 화면 표시와 목록 처리 함수(순수 함수). 묶음 1: HOME 모집 카드, 프로젝트 찾기, 프로젝트 상세.
 // 글 모양의 정본: 하이파이 모델(screens.yaml)과 landing.yaml. 이 파일은 값을 자리표시에 채우는 방법만 정한다.
 
+import { kstYmd } from "./kst";
 import type { Account, Application, Budget, Project } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -58,8 +59,7 @@ export const dday = (deadline: string, today: string) => `D-${Math.max(0, daysLe
 
 /** 등록일 YYYY-MM-DD */
 export function ymd(t: number): string {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return kstYmd(t);
 }
 
 // ---------- 프로젝트 찾기(H-02) ----------

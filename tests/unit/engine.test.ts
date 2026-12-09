@@ -5,7 +5,7 @@ import { TEST_VALUES } from "@/domain/testValues";
 import type { Db } from "@/domain/types";
 import { buildSeed, TEST_ACCOUNTS as T } from "@/data/seed";
 
-const NOW = new Date("2026-12-02T10:00:00").getTime();
+const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const DAY = 86_400_000;
 const C1 = T.client1.id, P1 = T.partner1.id, P2 = T.partner2.id, P3 = T.partner3.id, OP = T.operator.id;
 
@@ -313,8 +313,8 @@ describe("기한(00 R-08, 시험용 값)", () => {
     const db = base();
     const id = openProject(db);
     app(db, P1, id);
-    expect(E.applyDeadlines(db, new Date("2026-12-20T23:00:00").getTime())).toBe(false);
-    expect(E.applyDeadlines(db, new Date("2026-12-21T00:00:01").getTime())).toBe(true);
+    expect(E.applyDeadlines(db, new Date("2026-12-20T23:00:00+09:00").getTime())).toBe(false);
+    expect(E.applyDeadlines(db, new Date("2026-12-21T00:00:01+09:00").getTime())).toBe(true);
     expect(E.getProject(db, id).status).toBe("모집 마감");
   });
   it("서명 기한이 지나면 C-02(N-17 양측)", () => {

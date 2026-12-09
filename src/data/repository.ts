@@ -4,6 +4,7 @@
 
 import * as E from "@/domain/engine";
 import { DomainError, type Db } from "@/domain/types";
+import { kstYmd } from "@/domain/kst";
 import { buildSeed, type SeedSet } from "./seed";
 
 const KEY_DATA = "wb:data";
@@ -26,8 +27,7 @@ export function now(): number {
   return Date.now() + clockOffset();
 }
 export function today(): string {
-  const d = new Date(now());
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return kstYmd(now());
 }
 /** 시각을 앞당긴다. 지난 기한으로 바뀐 상태는 되돌리지 않는다(개발 참고 4절). */
 export function moveClock(ms: number) {

@@ -8,7 +8,7 @@ import { destinationOf, groupNotifications, notificationText, projectIdOf, rowDe
 import { NOTIFY_TEXT } from "@/copy/b4";
 import type { Account, Db, Notification } from "@/domain/types";
 
-const NOW = new Date("2026-12-02T10:00:00").getTime();
+const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const HOUR = 3_600_000;
 const C1 = T.client1.id, P1 = T.partner1.id, P3 = T.partner3.id;
 const events = (db: Db, from: number) => db.notifications.slice(from).map((n) => `${n.eventId}:${n.userId}`).sort();

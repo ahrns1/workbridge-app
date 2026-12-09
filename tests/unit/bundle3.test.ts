@@ -6,7 +6,7 @@ import * as E from "@/domain/engine";
 import { TEST_VALUES } from "@/domain/testValues";
 import type { Db } from "@/domain/types";
 
-const NOW = new Date("2026-12-02T10:00:00").getTime();
+const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const C1 = T.client1.id, C2 = T.client2.id, P1 = T.partner1.id, P2 = T.partner2.id;
 const db0 = () => buildSeed(NOW);
 const inputOf = (db: Db, id: string): E.ProjectInput => {

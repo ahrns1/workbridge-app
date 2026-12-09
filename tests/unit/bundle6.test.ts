@@ -7,7 +7,7 @@ import * as E from "@/domain/engine";
 import { pendingDisputes, pendingMessageReports, pendingReviewReports, pendingReviews } from "@/domain/operator";
 import type { Db } from "@/domain/types";
 
-const NOW = new Date("2026-12-02T10:00:00").getTime();
+const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const C1 = T.client1.id, P1 = T.partner1.id, P2 = T.partner2.id, P3 = T.partner3.id, OP = T.operator.id;
 const events = (db: Db, from: number) => db.notifications.slice(from).map((n) => `${n.eventId}:${n.userId}`).sort();
 const byTitle = (db: Db, title: string) => db.projects.find((p) => p.title === title)!;

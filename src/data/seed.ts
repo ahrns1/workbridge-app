@@ -2,6 +2,7 @@
 // 엔진 명령을 차례로 실행해 만든다(묶음 5부터 결과물 제출, 완료 승인, 분쟁, 분쟁 조정, 리뷰도 명령으로 만든다).
 
 import * as E from "@/domain/engine";
+import { kstYmd } from "@/domain/kst";
 import type { Db } from "@/domain/types";
 import type { ProjectInput } from "@/domain/engine";
 
@@ -17,10 +18,7 @@ export const TEST_ACCOUNTS = {
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-const ymd = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+const ymd = (t: number) => kstYmd(t);
 
 function project(title: string, category: string, extra: Partial<ProjectInput>, now: number): ProjectInput {
   return {

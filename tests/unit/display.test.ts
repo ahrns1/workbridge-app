@@ -5,7 +5,7 @@ import { buildSeed, TEST_ACCOUNTS } from "@/data/seed";
 import * as D from "@/domain/display";
 import type { Account, Project } from "@/domain/types";
 
-const NOW = Date.parse("2026-12-02T09:00:00");
+const NOW = Date.parse("2026-12-02T09:00:00+09:00");
 const db = buildSeed(NOW);
 const acc = (k: keyof typeof TEST_ACCOUNTS): Account => db.accounts.find((a) => a.id === TEST_ACCOUNTS[k].id)!;
 
