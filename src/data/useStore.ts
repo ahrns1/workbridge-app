@@ -10,7 +10,7 @@ R.subscribe(() => { version += 1; });
 
 export function useDb(): { db: Db | null; me: Account | null; ready: boolean } {
   const v = useSyncExternalStore(R.subscribe, () => version, () => -1);
-  if (v < 0) return { db: null, me: null, ready: false };
+  if (v < 0 || !R.isReady()) return { db: null, me: null, ready: false };
   const db = R.read();
   const uid = R.currentUserId();
   const me = uid ? db.accounts.find((a) => a.id === uid) ?? null : null;
