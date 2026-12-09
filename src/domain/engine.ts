@@ -466,14 +466,19 @@ export function cancelContractBeforePayment(db: Db, actorId: string, contractId:
 }
 
 /** 05: 모의 결제. 성공이면 예치하고 진행 중(N-18), 실패면 결제 대기 유지(N-19). R-05: 같은 요청 키는 한 번만. */
-export function payContract(db: Db, actorId: string, contractId: string, now: number, requestKey?: string): "성공" | "실패" {
+/**
+ * 결제 결과를 계약에 반영한다. external이 있으면 외부 결제(토스 승인 결과)를 따르고,
+ * 없으면 시험 도구 값 nextPaymentFails로 정한다(브라우저판 모의 결제).
+ */
+export function payContract(db: Db, actorId: string, contractId: string, now: number, requestKey?: string, external?: "성공" | "실패"): "성공" | "실패" {
   return idempotent(db, requestKey, () => {
     const c = getContract(db, contractId);
     if (c.clientId !== actorId) throw new DomainError("FORBIDDEN", "그 계약의 클라이언트가 아님");
     requireState(c.status, ["결제 대기"] as const, "계약");
     const amount = c.terms.amount ?? 0;
-    if (db.nextPaymentFails) {
-      db.nextPaymentFails = false;
+    const fails = external ? external === "실패" : db.nextPaymentFails;
+    if (fails) {
+      if (!external) db.nextPaymentFails = false;
       db.payments.push({ id: nextId(db, "pay"), contractId: c.id, amount, result: "실패", at: now });
       notify(db, [c.clientId], "N-19", "contract", c.id, now);
       return "실패";
