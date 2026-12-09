@@ -4,6 +4,6 @@
 export * as E from "@/domain/engine";
 export { DomainError } from "@/domain/types";
 export { buildSeed, TEST_ACCOUNTS } from "@/data/seed";
-export { COMMANDS, isCommandName, runCommand, type CommandContext, type CommandName } from "@/domain/commands";
+export { COMMANDS, isCommandName, runCommand, SERVER_INTERNAL, type CommandContext, type CommandName } from "@/domain/commands";
 export { kstYmd } from "@/domain/kst";
 export { redact } from "@/domain/redact";

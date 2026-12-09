@@ -1746,6 +1746,7 @@ export {
   COMMANDS,
   DomainError,
   engine_exports as E,
+  SERVER_INTERNAL,
   TEST_ACCOUNTS,
   buildSeed,
   isCommandName,
