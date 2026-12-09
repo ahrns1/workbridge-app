@@ -32,6 +32,8 @@ async function signIn(browser: Browser, who: string) {
   await page.goto("/login/");
   await page.locator("#li-email").fill(`${who}@test.workbridge`);
   await page.locator("#li-pw").fill(PW);
+  // 실패 원인을 남긴다: Auth 응답 코드(429 횟수 제한도 화면에는 "맞지 않음"으로 보인다)
+  page.on("response", (r) => { if (r.url().includes("/auth/v1/token") && r.status() !== 200) console.log(`Auth 응답 ${r.status()} (${who})`); });
   await page.getByTestId("login-submit").click();
   await expect(page).not.toHaveURL(/\/login\//, { timeout: 20_000 });
   return page;
@@ -113,6 +115,7 @@ test("서버판 핵심 흐름: 등록, 검수, 지원, 선정, 확정, 양측 �
   await client.goto(`/contracts/view/?id=${cid}`);
   await press(client, "to-pay");
   await expect(client).toHaveURL(/contracts\/pay/);
+  await expect(client.getByTestId("pay-test-notice")).toHaveText("테스트 결제창입니다. 실제 돈이 나가지 않습니다."); // 결정 6
   await press(client, "pay");
   const toss = client.frameLocator('iframe[src*="tosspayments.com"]');
   await expect(toss.getByText(`워크브릿지 계약 ${cid}`)).toBeVisible({ timeout: 30_000 });

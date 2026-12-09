@@ -11,6 +11,7 @@ import { ROUTES, withBase } from "@/app/routes";
 import { Badge, Blocked, Btn, Confirm, Header, Pending, Screen, Tx, t, won } from "@/components/ui";
 import { DetailFrame, ErrorBox, useConfirmFocus, useRequireLogin, useRun } from "@/components/b4";
 import { B4 } from "@/copy/b4";
+import { SV } from "@/copy/server";
 import * as R from "@/data/repository";
 import { openTossPayment } from "@/data/tossPay";
 import { useDb } from "@/data/useStore";
@@ -171,6 +172,7 @@ function View() {
             <div className="box b-info">
               <Info className="ic" aria-hidden="true" />
               <div className="box-b">
+                {R.backendKind() === "supabase" && <p className="strong" data-testid="pay-test-notice">{SV.payNotice}</p>}
                 <p data-copy="TX-H09-08">{t("TX-H09-08")}</p>
                 <p className="meta-l"><span data-copy="TX-H09-09">{t("TX-H09-09")}</span> <Pending id="기한" /></p>
               </div>
