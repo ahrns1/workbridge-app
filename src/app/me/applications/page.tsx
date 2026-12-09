@@ -10,8 +10,7 @@ import { B3 } from "@/copy/b3";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { APPLICATION_FILTERS, OTHER_APPLICATION_STATUSES, myApplications, ymd, type ApplicationRow } from "@/domain/display";
-import * as E from "@/domain/engine";
-import type { Db } from "@/domain/types";
+import type { ArgsOf, CommandName } from "@/domain/commands";
 
 // 필터 칩 순서는 00 7.2 지원 상태 표 순서다(하이파이 H-18-a: 계약 성립은 선정 다음, 2026-12-02 대조)
 const STATUS_ORDER: string[] = ["임시 저장", "제출됨", "선정", "계약 성립", "계약 불성립", "미선정", "지원 취소", "지원 종료"];
@@ -23,7 +22,7 @@ function Mine() {
   const { db, me, ready } = useDb();
   const [filter, setFilter] = useState("");
   const [ask, setAsk] = useState<string | null>(null);
-  const [failed, setFailed] = useState<null | ((x: Db, now: number) => unknown)>(null);
+  const [failed, setFailed] = useState<null | (() => void)>(null);
   const askRef = useRef<HTMLDivElement>(null);
   const focusRef = useRef<HTMLDivElement>(null);
 
@@ -45,9 +44,9 @@ function Mine() {
   const extra = OTHER_APPLICATION_STATUSES.filter((s) => all.some((r) => r.application.status === s));
   const options: [string, ReactNode][] = [["", <Tx key="all" id="TX-H18-03" />], ...[...APPLICATION_FILTERS, ...extra].sort((x, y) => STATUS_ORDER.indexOf(x) - STATUS_ORDER.indexOf(y)).map((s): [string, ReactNode] => [s, s])];
 
-  const run = (cmd: (x: Db, now: number) => unknown) => {
+  const run = <N extends CommandName,>(name: N, args: ArgsOf<N>) => {
     setFailed(null);
-    try { R.mutate(cmd); } catch { setFailed(() => cmd); }
+    R.exec(name, args).catch(() => setFailed(() => () => run(name, args)));
   };
   const contractOf = (applicationId: string) => {
     const list = db.contracts.filter((c) => c.applicationId === applicationId).sort((a, b) => b.createdAt - a.createdAt);
@@ -117,14 +116,14 @@ function Mine() {
             {open && (
               <div ref={askRef} tabIndex={-1} data-testid="confirm-box" onKeyDown={(e) => { if (e.key === "Escape") setAsk(null); }}>
                 <Confirm label="지원 취소" title={B3.withdrawAsk}>
-                  <Btn kind="d" wide onClick={() => { setAsk(null); run((x, now) => E.withdrawApplication(x, me.id, open, now)); }} testId="confirm-ok">{B3.withdrawOk}</Btn>
+                  <Btn kind="d" wide onClick={() => { setAsk(null); run("withdrawApplication", { applicationId: open }); }} testId="confirm-ok">{B3.withdrawOk}</Btn>
                   <Btn kind="s" copy="TX-H09-17" wide onClick={() => setAsk(null)} testId="confirm-back" />
                 </Confirm>
               </div>
             )}
             {failed && (
               <div className="box b-risk" role="alert" data-testid="list-error">
-                <div className="box-b"><p><Tx id="TX-CM-04" /></p><Btn kind="s" copy="TX-CM-01" onClick={() => run(failed)} /></div>
+                <div className="box-b"><p><Tx id="TX-CM-04" /></p><Btn kind="s" copy="TX-CM-01" onClick={() => failed()} /></div>
               </div>
             )}
             <section className="sec" data-section="S4">

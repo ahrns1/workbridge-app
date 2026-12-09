@@ -13,6 +13,7 @@ import { budgetValue, fill, isPublic, maskName, sameCategoryOpen, ymd } from "@/
 import * as E from "@/domain/engine";
 import { arrangeActions, projectDetailActions, viewerOf, type DetailAction } from "@/domain/visibility";
 import type { Contract, Db } from "@/domain/types";
+import type { ArgsOf, CommandName } from "@/domain/commands";
 
 /** 00 6절 버튼 이름 -> 하이파이 문구 ID와 종류(screens.yaml H-03 button_copy, S5) */
 /** 00 6절 버튼 이름 -> 하이파이 문구 ID(screens.yaml H-03 button_copy). 순서와 종류는 visibility.ts arrangeActions */
@@ -45,7 +46,7 @@ function Detail() {
   const router = useRouter();
   const [band, setBand] = useState(false); // 다른 클라이언트가 지원하기를 누름(TX-H03-36)
   // 서버 오류 상태(screens.yaml H-03): TX-CM-04와 TX-CM-01 버튼. 이번 판은 저장 실패나 상태 충돌이 이 자리에 온다.
-  const [failed, setFailed] = useState<null | ((x: Db, now: number) => unknown)>(null);
+  const [failed, setFailed] = useState<null | (() => void)>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const askRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -68,17 +69,17 @@ function Detail() {
   const applicants = E.validApplications(db, p.id).length;
   const budget = budgetValue(p.budget);
 
-  const run = (cmd: (x: Db, now: number) => unknown) => {
+  const run = <N extends CommandName,>(name: N, args: ArgsOf<N>) => {
     setFailed(null);
-    try { R.mutate(cmd); } catch { setFailed(() => cmd); }
+    R.exec(name, args).catch(() => setFailed(() => () => run(name, args)));
   };
   const confirmed = (a: Ask) => {
     setAsk(null);
     if (!me) return;
-    if (a === "모집 마감") run((x, now) => E.closeRecruit(x, p.id, now, me.id));
-    else if (a === "프로젝트 취소") run((x, now) => E.cancelProject(x, me.id, p.id, now));
-    else if (contract) run((x, now) => E.cancelContractBeforePayment(x, me.id, contract.id, now));
-    else setFailed(() => () => { throw new Error("계약 없음"); });
+    if (a === "모집 마감") run("closeRecruit", { projectId: p.id });
+    else if (a === "프로젝트 취소") run("cancelProject", { projectId: p.id });
+    else if (contract) run("cancelContractBeforePayment", { contractId: contract.id });
+    else setFailed(() => () => undefined); // 취소할 계약이 없으면 오류 상자를 그대로 둔다
   };
   const onAction = (a: DetailAction) => {
     if (isAsk(a)) { setFailed(null); return setAsk(a); }
@@ -90,7 +91,7 @@ function Detail() {
         return router.push(ROUTES.apply(p.id));
       case "관심 프로젝트로 저장":
         if (viewer.kind === "guest") return login();
-        if (!saved && me) run((x) => E.toggleFavorite(x, me.id, p.id));
+        if (!saved && me) run("toggleFavorite", { projectId: p.id });
         return;
       case "지원서 이어 쓰기": return router.push(ROUTES.apply(p.id));
       case "내 지원서 보기": return router.push(ROUTES.myApplications(myApp?.id));
@@ -124,7 +125,7 @@ function Detail() {
           {failed && (
             <div className="box b-risk" role="alert" data-testid="detail-error">
               <TriangleAlert className="ic" aria-hidden="true" />
-              <div className="box-b"><p><Tx id="TX-CM-04" /></p><Btn kind="s" copy="TX-CM-01" onClick={() => run(failed)} /></div>
+              <div className="box-b"><p><Tx id="TX-CM-04" /></p><Btn kind="s" copy="TX-CM-01" onClick={() => failed()} /></div>
             </div>
           )}
           <div className="g12">

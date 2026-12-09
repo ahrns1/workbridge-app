@@ -12,6 +12,7 @@ import * as R from "@/data/repository";
 import { TEST_ACCOUNTS } from "@/data/seed";
 import { useDb } from "@/data/useStore";
 import * as E from "@/domain/engine";
+import { DomainError } from "@/domain/types";
 import type { Account } from "@/domain/types";
 
 const TEST_LOGINS = [
@@ -35,6 +36,15 @@ function Login() {
   const enter = (a: Account) => { R.loginAs(a.id); leave(afterLogin(next, a)); };
   const submit = () => {
     setFailed(false);
+    // 서버판: 손님에게는 메일이 가려져 있으므로 메일과 비밀번호를 그대로 서버(Supabase Auth)에 보낸다
+    if (R.backendKind() === "supabase") {
+      if (!email.trim() || !pw) return setWrong(true);
+      R.signIn(email, pw).then(
+        (id) => { const a = R.read().accounts.find((x) => x.id === id); if (a) leave(afterLogin(next, a)); },
+        (e) => { if (e instanceof DomainError) setWrong(true); else setFailed(true); },
+      );
+      return;
+    }
     const a = E.accountByEmail(db, email);
     if (!a || !pw) return setWrong(true);
     try { enter(a); } catch { setFailed(true); }

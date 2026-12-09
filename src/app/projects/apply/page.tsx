@@ -42,7 +42,7 @@ function Summary({ p }: { p: Project }) {
   );
 }
 
-function Form({ me, project, draft, onDone }: { me: Account; project: Project; draft: Application | null; onDone: () => void }) {
+function Form({ me, project, draft, onDone, onSending }: { me: Account; project: Project; draft: Application | null; onDone: () => void; onSending: (on: boolean) => void }) {
   const params = useSearchParams();
   const busyParam = params.get("busy") === "1";
   const [form, setForm] = useState<FormState>(() => formOf(draft));
@@ -56,12 +56,12 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
   const portfolios = me.profile.portfolioNames;
   const max = TEST_VALUES.messageMaxChars;
 
+  // 저장은 한 줄로 이어 실행하고, 제출은 기다리던 저장 뒤에 보낸다
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const persist = (f: FormState) => {
     if (!touched(f)) return;
-    try {
-      R.mutate((db, now) => E.saveApplicationDraft(db, me.id, project.id, inputOf(f), now));
-      setFailed(false);
-    } catch { setFailed(true); }
+    saving.current = saving.current.then(() =>
+      R.exec("saveApplicationDraft", { projectId: project.id, input: inputOf(f) }).then(() => setFailed(false), () => setFailed(true)));
   };
   const persistRef = useRef(persist);
   useEffect(() => { persistRef.current = persist; });
@@ -89,14 +89,11 @@ function Form({ me, project, draft, onDone }: { me: Account; project: Project; d
     attempt.current ??= `apply-${project.id}-${me.id}-${R.now()}`;
     const key = attempt.current;
     setTimeout(() => {
-      try {
-        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-        R.mutate((db, now) => E.submitApplication(db, me.id, project.id, inputOf(latest.current), now, key));
-        onDone();
-      } catch {
-        setBusy(false);
-        setFailed(true);
-      }
+      if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+      onSending(true); // 제출이 저장되면 지원서가 "제출됨"이 된다. 완료 화면 전에 "이미 지원함" 이동이 먼저 일어나지 않게 알린다
+      saving.current
+        .then(() => R.exec("submitApplication", { projectId: project.id, input: inputOf(latest.current), requestKey: key }))
+        .then(() => onDone(), () => { onSending(false); setBusy(false); setFailed(true); });
     }, 300);
   };
   const saved = <p className="saved" data-copy="TX-CM-02">{t("TX-CM-02")}</p>;
@@ -188,14 +185,15 @@ function Apply() {
   const router = useRouter();
   const { db, me, ready } = useDb();
   const [done, setDone] = useState(false);
+  const [sending, setSending] = useState(false);
   const mine = db && me ? db.applications.find((a) => a.projectId === id && a.partnerId === me.id) ?? null : null;
   const submittedBefore = !!mine && mine.status !== "임시 저장";
 
   useEffect(() => {
     if (!ready) return;
     if (!me) router.replace(ROUTES.loginRequired(id));
-    else if (submittedBefore && !done) router.replace(ROUTES.project(id)); // 이미 지원한 프로젝트(03 예외 2행)
-  }, [ready, me, id, submittedBefore, done, router]);
+    else if (submittedBefore && !done && !sending) router.replace(ROUTES.project(id)); // 이미 지원한 프로젝트(03 예외 2행)
+  }, [ready, me, id, submittedBefore, done, sending, router]);
 
   if (!ready || !db || !me) return <main className="wrap pg" />;
   if (me.role !== "partner") return <Blocked copy="TX-CM-05" />; // H-03 권한 없음과 같다
@@ -214,7 +212,7 @@ function Apply() {
       </main>
     );
   }
-  if (submittedBefore) return <main className="wrap pg" />;
+  if (submittedBefore && !sending) return <main className="wrap pg" />;
 
   if (project.status !== "모집 중") {
     const others = sameCategoryOpen(db.projects, project);
@@ -231,7 +229,7 @@ function Apply() {
     );
   }
 
-  return <Form key={project.id} me={me} project={project} draft={mine} onDone={() => setDone(true)} />;
+  return <Form key={project.id} me={me} project={project} draft={mine} onDone={() => setDone(true)} onSending={setSending} />;
 }
 
 export default function ApplyPage() {

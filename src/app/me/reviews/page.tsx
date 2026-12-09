@@ -32,7 +32,7 @@ function View() {
     if (!text.trim()) return setErr(true);
     const body = text;
     setErr(false); setReplying(null); setText("");
-    run((x, now) => E.replyToReview(x, me.id, reviewId, body, now));
+    run("replyToReview", { reviewId, text: body });
   };
 
   return (
@@ -96,7 +96,7 @@ function View() {
                               {!r.reply && replying !== r.id && <Btn kind="g" copy="TX-H24-04" onClick={() => { setReplying(r.id); setText(""); setErr(false); }} testId="reply-open" />}
                               {r.reported
                                 ? <span className="note" data-testid="reported">{B5.reviewReported}</span>
-                                : <Btn kind="g" copy="TX-H24-05" onClick={() => run((x) => E.reportReview(x, me.id, r.id))} testId="report-review" />}
+                                : <Btn kind="g" copy="TX-H24-05" onClick={() => run("reportReview", { reviewId: r.id })} testId="report-review" />}
                             </div>
                           )}
                         </div>

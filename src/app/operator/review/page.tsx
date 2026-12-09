@@ -9,7 +9,6 @@ import { useRun } from "@/components/b4";
 import { FieldError } from "@/components/form";
 import { NoteBox, OpFrame, OpQueue, OpShell, useAsk } from "@/components/op";
 import { B6 } from "@/copy/b6";
-import * as E from "@/domain/engine";
 import { budgetValue, ymd } from "@/domain/display";
 import { pendingReviews } from "@/domain/operator";
 
@@ -27,7 +26,7 @@ function View() {
 
   return (
     <OpShell>
-      {({ db, me }) => {
+      {({ db }) => {
         if (!id) {
           return (
             <OpQueue
@@ -50,7 +49,7 @@ function View() {
           if (!note.trim()) return setErr(true);
           setErr(false);
           const body = note.trim();
-          const send = () => run((x, now) => E.reviewProject(x, me.id, p.id, d, body, now), toQueue);
+          const send = () => run("reviewProject", { projectId: p.id, decision: d, note: body }, toQueue);
           if (d === "보완 요청") return send();
           setAsk({ label: "반려 확인", title: B6.rejectAsk, ok: t("TX-H31-17"), onOk: send });
         };
@@ -89,7 +88,7 @@ function View() {
           <>
             <p className="note" data-copy="TX-H31-08">{t("TX-H31-08")}</p>
             <div className="acts">
-              <Btn kind="p" copy="TX-H31-09" wide onClick={() => run((x, now) => E.reviewProject(x, me.id, p.id, "통과", "", now), () => setPassed(true))} testId="pass" />
+              <Btn kind="p" copy="TX-H31-09" wide onClick={() => run("reviewProject", { projectId: p.id, decision: "통과", note: "" }, () => setPassed(true))} testId="pass" />
               <Btn kind="s" copy="TX-H31-10" wide onClick={() => open("supplement")} testId="supplement" />
               <Btn kind="d" copy="TX-H31-11" wide onClick={() => open("reject")} testId="reject" />
             </div>

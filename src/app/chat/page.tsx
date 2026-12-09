@@ -59,10 +59,10 @@ function Room() {
     if (!text) return;
     setBody("");
     setAck("");
-    run((x, now) => E.sendMessage(x, me.id, thread, text, now));
+    run("sendMessage", { thread, body: text });
   };
-  const report = (id: string) => { setAck(""); run((x) => E.reportMessage(x, me.id, id)); };
-  const reportAll = () => run((x) => E.reportThread(x, me.id, thread), (n) => setAck(n > 0 ? "sent" : "none"));
+  const report = (id: string) => { setAck(""); run("reportMessage", { messageId: id }); };
+  const reportAll = () => run("reportThread", { thread }, (n) => setAck(n > 0 ? "sent" : "none"));
   const empty = body.trim() === "";
   const onKey = (e: React.KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } };
 

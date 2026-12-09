@@ -87,7 +87,7 @@ function View() {
       <div className="frow">
         {!mc && <Btn kind="s" copy="TX-H10-07" onClick={() => openAsk("mutual")} testId="mutual-cancel" />}
         {mutualTheirs && <Btn kind="s" onClick={() => openAsk("agree")} testId="mutual-agree">{B5.mutualAgree}</Btn>}
-        {mutualTheirs && <Btn kind="g" onClick={() => run((x, now) => E.respondMutualCancel(x, me.id, c.id, false, now))} testId="mutual-refuse">{B5.mutualRefuse}</Btn>}
+        {mutualTheirs && <Btn kind="g" onClick={() => run("respondMutualCancel", { contractId: c.id, accept: false })} testId="mutual-refuse">{B5.mutualRefuse}</Btn>}
         {!disputed && <Btn kind="d" copy="TX-H10-08" onClick={() => openAsk("dispute")} testId="dispute" />}
       </div>
     </section>
@@ -98,9 +98,9 @@ function View() {
     const a = ask;
     if (a === "mutual" && mRatioVal === null) { setMErr(true); return; }
     setAsk(null);
-    if (a === "dispute") run((x, now) => E.fileDispute(x, me.id, c.id, now, `dispute:${c.id}`));
-    else if (a === "mutual") run((x, now) => E.requestMutualCancel(x, me.id, c.id, mRatioVal as number, now));
-    else if (a === "agree") run((x, now) => E.respondMutualCancel(x, me.id, c.id, true, now));
+    if (a === "dispute") run("fileDispute", { contractId: c.id, requestKey: `dispute:${c.id}` });
+    else if (a === "mutual") run("requestMutualCancel", { contractId: c.id, ratio: mRatioVal as number });
+    else if (a === "agree") run("respondMutualCancel", { contractId: c.id, accept: true });
   };
   const askBox = ask && (
     <div ref={askRef} tabIndex={-1} data-testid="confirm-box" onKeyDown={(e) => { if (e.key === "Escape") setAsk(null); }}>
@@ -139,7 +139,7 @@ function View() {
     if (!note.trim()) return setFormErr("note");
     const body = { note, fileNames: files };
     setFormErr(""); setForm(false); setNote(""); setFiles([]);
-    run((x, now) => E.submitDeliverable(x, me.id, c.id, body, now, `deliverable:${c.id}:${c.history.length}`), () => setSent(true));
+    run("submitDeliverable", { contractId: c.id, input: body, requestKey: `deliverable:${c.id}:${c.history.length}` }, () => setSent(true));
   };
   const formBox = form && !isClient && st === "진행 중" && (
     <div ref={askRef} tabIndex={-1} className="card" data-testid="deliverable-form">

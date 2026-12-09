@@ -49,8 +49,8 @@ function View() {
     const a = ask;
     setAsk(null);
     // 같은 요청 두 번은 한 번만 처리한다(R-05)
-    if (a === "approve") run((x, now) => E.approveCompletion(x, me.id, c.id, now, `approve:${c.id}`), goProgress);
-    else if (a === "revise") run((x, now) => E.requestRevision(x, me.id, c.id, now), goProgress);
+    if (a === "approve") run("approveCompletion", { contractId: c.id, requestKey: `approve:${c.id}` }, goProgress);
+    else if (a === "revise") run("requestRevision", { contractId: c.id }, goProgress);
   };
 
   const buttons: SideBtn[] = auto ? [] : [

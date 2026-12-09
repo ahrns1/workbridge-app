@@ -56,11 +56,9 @@ function Steps() {
     setTried(true);
     setFailed(false);
     if (!terms || !name.trim() || (role === "partner" && !category)) return;
-    try {
-      const id = R.mutate((x, t) => E.completeSignup(x, { token: token ?? undefined, socialEmail: social ?? undefined, name, role, category, terms, marketing }, t));
-      R.loginAs(id);
-      leave(afterSignup(next, R.read().accounts.find((a) => a.id === id)!));
-    } catch { setFailed(true); }
+    R.exec("completeSignup", { input: { token: token ?? undefined, socialEmail: social ?? undefined, name, role, category, terms, marketing } })
+      .then((id) => { R.loginAs(id); leave(afterSignup(next, R.read().accounts.find((a) => a.id === id)!)); })
+      .catch(() => setFailed(true));
   };
 
   return (

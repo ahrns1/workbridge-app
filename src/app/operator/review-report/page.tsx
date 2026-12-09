@@ -11,7 +11,6 @@ import { useRun } from "@/components/b4";
 import { NoteBox, OpFrame, OpQueue, OpShell, useAsk } from "@/components/op";
 import { B6 } from "@/copy/b6";
 import { maskName, ymd } from "@/domain/display";
-import * as E from "@/domain/engine";
 import { pendingReviewReports } from "@/domain/operator";
 
 const STAR_FILL = { fill: "currentColor", color: "var(--wb-status-attention-fg)" } as const;
@@ -24,7 +23,7 @@ function View() {
 
   return (
     <OpShell>
-      {({ db, me }) => {
+      {({ db }) => {
         const projectOf = (contractId: string) => {
           const c = db.contracts.find((x) => x.id === contractId);
           return db.projects.find((p) => p.id === c?.projectId)?.title ?? "";
@@ -46,7 +45,7 @@ function View() {
         const author = db.accounts.find((a) => a.id === r.authorId);
         const done: "" | "위반" | "위반 아님" | "이미" = result || (r.reported ? "" : r.hidden ? "위반" : "이미");
         const back = <Btn kind="s" copy="TX-H32-18" wide href={ROUTES.opReviewReport()} testId="to-queue" />;
-        const decide = (d: "위반" | "위반 아님") => run((x) => E.moderateReview(x, me.id, r.id, d), () => setResult(d));
+        const decide = (d: "위반" | "위반 아님") => run("moderateReview", { reviewId: r.id, decision: d }, () => setResult(d));
         const hidden = r.hidden || result === "위반";
 
         const side = done === "" ? (

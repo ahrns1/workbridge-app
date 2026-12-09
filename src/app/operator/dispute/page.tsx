@@ -29,7 +29,7 @@ function View() {
 
   return (
     <OpShell>
-      {({ db, me }) => {
+      {({ db }) => {
         if (!id) {
           return (
             <OpQueue
@@ -48,7 +48,7 @@ function View() {
         const open = c.status === "분쟁";
         const mutual = c.dispute.result?.kind === "합의 취소";
         const toQueue = () => router.push(ROUTES.opDispute());
-        const resolve = (r: E.DisputeResult) => run((x, now) => E.resolveDispute(x, me.id, c.id, r, now), toQueue);
+        const resolve = (r: E.DisputeResult) => run("resolveDispute", { contractId: c.id, result: r }, toQueue);
         const back = <Btn kind="s" copy="TX-H32-18" wide href={ROUTES.opDispute()} testId="to-queue" />;
 
         const confirmRatio = () => {

@@ -13,7 +13,6 @@ import { B3 } from "@/copy/b3";
 import { B4 } from "@/copy/b4";
 import { useDb } from "@/data/useStore";
 import { fill, maskName, parseMoney, ymd } from "@/domain/display";
-import * as E from "@/domain/engine";
 import type { Contract } from "@/domain/types";
 
 type Ask = "reject" | "cancel";
@@ -66,26 +65,26 @@ function View() {
   const saveEdit = () => {
     if (!form.scope.trim() || !form.period.trim()) return setErr("term");
     setErr(""); setEditing(false);
-    run((x, now) => E.editContract(x, me.id, c.id, { scope: form.scope.trim(), amount: parseMoney(form.amount), period: form.period.trim(), deliverables: form.deliverables.trim(), dueDate: form.dueDate }, now));
+    run("editContract", { contractId: c.id, terms: { scope: form.scope.trim(), amount: parseMoney(form.amount), period: form.period.trim(), deliverables: form.deliverables.trim(), dueDate: form.dueDate } });
   };
   const confirm = () => {
     if (c.terms.amount === null) return setErr("amount");
     setErr("");
-    run((x, now) => E.confirmContract(x, me.id, c.id, now));
+    run("confirmContract", { contractId: c.id });
   };
   // 같은 요청 두 번은 첫 결과를 돌려준다(R-05). 고친 뒤 다시 서명할 수 있도록 요청 키에 이력 길이를 넣는다.
-  const sign = () => run((x, now) => E.signContract(x, me.id, c.id, now, `sign:${c.id}:${me.id}:${c.history.length}`));
+  const sign = () => run("signContract", { contractId: c.id, requestKey: `sign:${c.id}:${me.id}:${c.history.length}` });
   const sendChange = () => {
     if (!text.trim()) return setErr("change");
     const body = text.trim();
     setErr(""); setChanging(false); setText("");
-    run((x, now) => E.requestContractChange(x, me.id, c.id, body, now));
+    run("requestContractChange", { contractId: c.id, text: body });
   };
   const doAsk = () => {
     const a = ask;
     setAsk(null);
-    if (a === "reject") run((x, now) => E.rejectContract(x, me.id, c.id, now), () => router.push(ROUTES.myApplications()));
-    else if (a === "cancel") run((x, now) => E.cancelContractBeforePayment(x, me.id, c.id, now), () => router.push(ROUTES.applicants(c.projectId)));
+    if (a === "reject") run("rejectContract", { contractId: c.id }, () => router.push(ROUTES.myApplications()));
+    else if (a === "cancel") run("cancelContractBeforePayment", { contractId: c.id }, () => router.push(ROUTES.applicants(c.projectId)));
   };
   const toAsk = (a: Ask) => { setErr(""); setEditing(false); setChanging(false); setAsk(a); };
 

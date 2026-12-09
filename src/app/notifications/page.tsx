@@ -12,7 +12,6 @@ import { useRequireLogin, useRun } from "@/components/b4";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { fill, ymd } from "@/domain/display";
-import * as E from "@/domain/engine";
 import { groupNotifications, notificationText, projectIdOf, rowDestination, targetEnded, unreadCount, type NotifRow } from "@/domain/notify";
 
 function Inbox() {
@@ -31,7 +30,7 @@ function Inbox() {
 
   const open = (row: NotifRow) => {
     const dead = targetEnded(db, row.latest);
-    run((x, now) => E.markNotificationsRead(x, me.id, row.ids, now));
+    run("markNotificationsRead", { ids: row.ids });
     if (dead) { setEnded(row.latest.id); return; }
     router.push(rowDestination(R.read(), me, row));
   };

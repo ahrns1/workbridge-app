@@ -38,28 +38,23 @@ function Signup() {
     setTried(true);
     setFailed(false);
     if (!E.emailOk(email) || dup || !E.passwordOk(pw)) return;
-    try {
-      R.mutate((x, now) => E.startEmailSignup(x, email, now, next));
-      setSentTo(email.trim().toLowerCase());
-    } catch (e) {
-      if (!(e instanceof DomainError && e.code === "DUPLICATE_EMAIL")) setFailed(true);
-    }
+    R.exec("startEmailSignup", { email, next }).then(
+      () => setSentTo(email.trim().toLowerCase()),
+      (e) => { if (!(e instanceof DomainError && e.code === "DUPLICATE_EMAIL")) setFailed(true); },
+    );
   };
   const resend = (to: string) => {
     setFailed(false);
-    try {
-      const r = R.mutate((x, now) => E.resendMail(x, to, "인증 메일", now, next));
-      setGap(r === "간격");
-      setSentTo(to);
-    } catch { setFailed(true); }
+    R.exec("resendMail", { to, kind: "인증 메일", next }).then(
+      (r) => { setGap(r === "간격"); setSentTo(to); },
+      () => setFailed(true),
+    );
   };
   const connect = () => {
     if (!linkAccount) return;
-    try {
-      R.mutate((x) => E.linkSocial(x, linkAccount.email));
-      R.loginAs(linkAccount.id);
-      leave(afterLogin(next, linkAccount));
-    } catch { setFailed(true); }
+    R.exec("linkSocial", { email: linkAccount.email })
+      .then(() => { R.loginAs(linkAccount.id); leave(afterLogin(next, linkAccount)); })
+      .catch(() => setFailed(true));
   };
 
   const emailErr = formatBad ? "TX-H29-06" : dup ? "TX-H14-09" : undefined;

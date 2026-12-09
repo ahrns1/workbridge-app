@@ -27,7 +27,7 @@ function Social() {
     if (!E.emailOk(email)) return;
     const a = E.accountByEmail(db, email);
     if (!a) return leave(ROUTES.signupSteps({ social: email.trim().toLowerCase(), next }));
-    if (mode === "login" && a.socialLinked) { R.loginAs(a.id); return leave(afterLogin(next, a)); }
+    if (mode === "login" && a.socialLinked) { R.loginAs(a.id); return leave(afterLogin(next, a)); } // 브라우저판만 여기에 온다(서버판 손님에게는 메일이 없다)
     leave(ROUTES.signupWith({ link: a.email, next }));
   };
 

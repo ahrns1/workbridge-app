@@ -101,7 +101,7 @@ function View() {
     const doSubmit = () => {
       setAsk(false);
       // 같은 요청 두 번은 한 번만 처리한다(R-05)
-      run((x, now) => E.submitReview(x, me.id, c.id, { stars, items, text }, now, `review:${c.id}:${me.id}`), () => {
+      run("submitReview", { contractId: c.id, input: { stars, items, text }, requestKey: `review:${c.id}:${me.id}` }, () => {
         const r = E.myReviewOf(R.read(), c.id, me.id);
         if (r?.publishedAt) router.push(ROUTES.reviews);
       });

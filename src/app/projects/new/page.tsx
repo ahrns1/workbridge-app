@@ -53,22 +53,27 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   // 임시 저장(R-01). 입력이 하나도 없으면 기록을 만들지 않는다. 모집 중 수정은 저장하지 않는다.
-  const persist = (f: ProjectForm): string | undefined => {
-    if (edit) return idRef.current;
-    if (!formTouched(f)) return idRef.current;
-    try {
-      const id = R.mutate((db, now) => E.saveProjectDraft(db, me.id, inputOf(f), now, idRef.current));
-      if (!idRef.current) {
-        idRef.current = id;
-        setDraftId(id);
-        router.replace(ROUTES.newProject(id, { step, preview }));
+  // 저장은 한 줄로 이어 실행한다. 첫 저장이 끝나기 전에 다음 저장이 가면 초안이 두 개 생기기 때문이다(서버판은 응답이 늦다)
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const persist = (f: ProjectForm): Promise<string | undefined> => {
+    if (edit || !formTouched(f)) return saving.current.then(() => idRef.current);
+    const job = saving.current.then(async () => {
+      try {
+        const id = await R.exec("saveProjectDraft", { input: inputOf(f), projectId: idRef.current });
+        if (!idRef.current) {
+          idRef.current = id;
+          setDraftId(id);
+          router.replace(ROUTES.newProject(id, { step, preview }));
+        }
+        setFailed(false);
+        return id;
+      } catch {
+        setFailed(true);
+        return idRef.current;
       }
-      setFailed(false);
-      return id;
-    } catch {
-      setFailed(true);
-      return idRef.current;
-    }
+    });
+    saving.current = job;
+    return job;
   };
   const persistRef = useRef(persist);
   useEffect(() => { persistRef.current = persist; });
@@ -96,7 +101,9 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
 
   const errs = tried.includes(step) ? errorsOf(form, step, today) : [];
   const has = (f: Field) => errs.includes(f);
-  const go = (to: { step: number; preview?: boolean }) => router.push(ROUTES.newProject(persist(latest.current), { step: to.step, preview: to.preview }));
+  const go = (to: { step: number; preview?: boolean }) => {
+    void persist(latest.current).then((id) => router.push(ROUTES.newProject(id, { step: to.step, preview: to.preview })));
+  };
 
   const next = () => {
     const bad = errorsOf(form, step, today);
@@ -112,23 +119,14 @@ function Editor({ me, project }: { me: Account; project: Project | null }) {
     setFailed(false);
     // 처리 중 표시를 잠시 보인다(03 로딩 상태). 같은 기록을 두 번 제출하지 못하도록 busy 동안 버튼은 막혀 있다.
     setTimeout(() => {
-      try {
-        if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-        if (edit) {
-          R.mutate((db, now) => E.editOpenProject(db, me.id, project!.id, inputOf(latest.current), now));
-          router.push(ROUTES.project(project!.id));
-        } else {
-          const input = inputOf(latest.current);
-          R.mutate((db, now) => {
-            const id = E.saveProjectDraft(db, me.id, input, now, idRef.current);
-            E.submitProject(db, me.id, id, now, R.today());
-          });
-          router.push(ROUTES.myProjectsSubmitted);
-        }
-      } catch {
-        setBusy(false);
-        setFailed(true);
-      }
+      if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+      const input = inputOf(latest.current);
+      // 기다리던 임시 저장이 끝난 뒤 제출한다(초안 ID가 정해진 뒤)
+      saving.current
+        .then(() => edit
+          ? R.exec("editOpenProject", { projectId: project!.id, input }).then(() => router.push(ROUTES.project(project!.id)))
+          : R.exec("saveAndSubmitProject", { input, projectId: idRef.current }).then(() => router.push(ROUTES.myProjectsSubmitted)))
+        .catch(() => { setBusy(false); setFailed(true); });
     }, 300);
   };
 
@@ -365,7 +363,7 @@ function NewProject() {
         <div className="stack"><div className="g12"><div className="s8 o2 stack">
           {freshAsk ? (
             <Confirm label="새로 쓰기" title={B3.freshAsk}>
-              <Btn kind="d" wide onClick={() => { R.mutate((x) => E.deleteProjectDraft(x, me.id, draft.id)); setFreshAsk(false); setSkipAsk(true); }} testId="fresh-ok">{B3.freshOk}</Btn>
+              <Btn kind="d" wide onClick={() => { void R.exec("deleteProjectDraft", { projectId: draft.id }).then(() => { setFreshAsk(false); setSkipAsk(true); }, () => undefined); }} /* 삭제가 실패하면 확인 상자를 그대로 둔다 */ testId="fresh-ok">{B3.freshOk}</Btn>
               <Btn kind="s" copy="TX-H09-17" wide onClick={() => setFreshAsk(false)} testId="fresh-back" />
             </Confirm>
           ) : (

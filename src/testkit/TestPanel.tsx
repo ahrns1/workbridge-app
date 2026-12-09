@@ -21,6 +21,11 @@ export function TestPanel() {
   const [tab, setTab] = useState<Tab>("계정");
   const [note, setNote] = useState("");
   if (!ready || !db) return null;
+  // 서버판은 운영자만 시험 도구를 쓴다(설계 13절 노랑 3). 계정 전환과 상태 바로가기는 비밀번호가 필요해 브라우저판만
+  const serverMode = R.backendKind() === "supabase";
+  if (serverMode && me?.role !== "operator") return null;
+  const tabs: Tab[] = serverMode ? ["시각", "메일함", "검수", "데이터"] : ["계정", "시각", "메일함", "검수", "상태", "데이터"];
+  const shown: Tab = tabs.includes(tab) ? tab : tabs[0];
 
   return (
     <div className="wb-testkit" data-testid="testkit">
@@ -30,12 +35,12 @@ export function TestPanel() {
       {open && (
         <div className="wb-testkit-panel" role="dialog" aria-label="테스트 도구">
           <div className="wb-testkit-tabs" role="tablist">
-            {(["계정", "시각", "메일함", "검수", "상태", "데이터"] as Tab[]).map((x) => (
-              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}</button>
+            {tabs.map((x) => (
+              <button key={x} type="button" role="tab" aria-selected={shown === x} onClick={() => setTab(x)}>{x}</button>
             ))}
           </div>
 
-          {tab === "계정" && (
+          {shown === "계정" && (
             <ul className="wb-testkit-list">
               {db.accounts.map((a) => (
                 <li key={a.id}>
@@ -48,20 +53,20 @@ export function TestPanel() {
             </ul>
           )}
 
-          {tab === "시각" && (
+          {shown === "시각" && (
             <div>
               <p>지금 시각: {new Date(R.now()).toLocaleString("ko-KR")}</p>
               <div className="wb-testkit-row">
-                <button type="button" onClick={() => R.moveClock(HOUR)}>1시간 앞당김</button>
-                <button type="button" onClick={() => R.moveClock(DAY)}>1일 앞당김</button>
-                <button type="button" onClick={() => R.moveClock(7 * DAY)} data-testid="clock-7d">7일 앞당김</button>
-                <button type="button" onClick={() => R.resetClock()}>원래대로</button>
+                <button type="button" onClick={() => void R.clock({ ms: HOUR })}>1시간 앞당김</button>
+                <button type="button" onClick={() => void R.clock({ ms: DAY })}>1일 앞당김</button>
+                <button type="button" onClick={() => void R.clock({ ms: 7 * DAY })} data-testid="clock-7d">7일 앞당김</button>
+                <button type="button" onClick={() => void R.clock({ reset: true })}>원래대로</button>
               </div>
               <p className="wb-testkit-cap">원래대로는 시각만 되돌립니다. 지난 기한으로 바뀐 상태는 그대로 남습니다.</p>
             </div>
           )}
 
-          {tab === "메일함" && (
+          {shown === "메일함" && (
             <ul className="wb-testkit-list">
               {db.mails.length === 0 && <li>받은 메일이 없습니다.</li>}
               {[...db.mails].reverse().map((m) => {
@@ -72,7 +77,7 @@ export function TestPanel() {
             </ul>
           )}
 
-          {tab === "검수" && (
+          {shown === "검수" && (
             <div>
               <label className="wb-testkit-cap" htmlFor="tk-note">보완 요청과 반려 사유</label>
               <input id="tk-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="사유를 입력하십시오" />
@@ -83,7 +88,7 @@ export function TestPanel() {
                     <span>{p.title}</span>
                     {(["통과", "보완 요청", "반려"] as const).map((d) => (
                       <button key={d} type="button" data-testid={`review-${d}-${p.id}`}
-                        onClick={() => R.mutate((x, t) => E.reviewProject(x, "u-operator", p.id, d, note || "사유를 확인하십시오.", t))}>{d}</button>
+                        onClick={() => void R.exec("testReviewProject", { projectId: p.id, decision: d, note: note || "사유를 확인하십시오." })}>{d}</button>
                     ))}
                   </li>
                 ))}
@@ -92,18 +97,18 @@ export function TestPanel() {
             </div>
           )}
 
-          {tab === "상태" && <StateJumps />}
+          {shown === "상태" && <StateJumps />}
 
-          {tab === "데이터" && (
+          {shown === "데이터" && (
             <div>
               <div className="wb-testkit-row">
                 {(["기본", "모집 중 0개", "모집 중 1개"] as SeedSet[]).map((s) => (
-                  <button key={s} type="button" onClick={() => R.resetData(s)} data-testid={`seed-${s}`}>{s} 세트로 채우기</button>
+                  <button key={s} type="button" onClick={() => void R.exec("resetData", { set: s })} data-testid={`seed-${s}`}>{s} 세트로 채우기</button>
                 ))}
               </div>
               <p className="wb-testkit-cap">모든 기록을 지우고 고른 예시 데이터로 다시 채웁니다.</p>
               <label className="wb-testkit-row">
-                <input type="checkbox" checked={db.nextPaymentFails} onChange={(e) => R.mutate((x) => { x.nextPaymentFails = e.target.checked; })} data-testid="fail-next-payment" />
+                <input type="checkbox" checked={db.nextPaymentFails} onChange={(e) => void R.exec("setNextPaymentFails", { on: e.target.checked })} data-testid="fail-next-payment" />
                 다음 모의 결제를 실패로 처리
               </label>
               <p className="wb-testkit-cap">결제 화면(H-09)의 결제 실패 상태를 만듭니다. 한 번 실패하면 꺼집니다.</p>

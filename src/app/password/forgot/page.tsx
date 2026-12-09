@@ -26,11 +26,10 @@ function Forgot() {
   const bad = tried && !E.emailOk(email);
   const request = (to: string, resend: boolean) => {
     setFailed(false);
-    try {
-      const r = R.mutate((x, now) => E.requestPasswordReset(x, to, now));
-      if (resend) setGap(r === "간격");
-      else router.replace(ROUTES.passwordForgot({ sent: to.trim().toLowerCase() }));
-    } catch { setFailed(true); }
+    R.exec("requestPasswordReset", { email: to }).then(
+      (r) => { if (resend) setGap(r === "간격"); else router.replace(ROUTES.passwordForgot({ sent: to.trim().toLowerCase() })); },
+      () => setFailed(true),
+    );
   };
   const submit = () => { setTried(true); if (E.emailOk(email)) request(email, false); };
 

@@ -27,7 +27,7 @@ function View() {
 
   return (
     <OpShell>
-      {({ db, me }) => {
+      {({ db }) => {
         const name = (uid: string | null) => db.accounts.find((a) => a.id === uid)?.name ?? "";
         if (!id) {
           return (
@@ -45,7 +45,7 @@ function View() {
         if (!m) return <Blocked />;
         const open = m.reported;
         const back = <Btn kind="s" copy="TX-H32-18" wide href={ROUTES.opMessageReport()} testId="to-queue" />;
-        const record = () => run((x, now) => E.handleMessageReport(x, me.id, m.id, now), () => router.push(ROUTES.opMessageReport()));
+        const record = () => run("handleMessageReport", { messageId: m.id }, () => router.push(ROUTES.opMessageReport()));
 
         const side = open ? (
           <>

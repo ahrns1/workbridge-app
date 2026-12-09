@@ -8,6 +8,7 @@ import { Badge, Btn, Pending, Tx, t, type BtnKind } from "@/components/ui";
 import * as R from "@/data/repository";
 import { ymd } from "@/domain/display";
 import type { Contract, Db } from "@/domain/types";
+import type { ArgsOf, CommandName, ResultOf } from "@/domain/commands";
 
 /** 로그인하지 않았으면 로그인 유도 화면으로 보낸다(04 예외 1행, 개발 참고 6절). */
 export function useRequireLogin(ready: boolean, signedIn: boolean) {
@@ -18,18 +19,22 @@ export function useRequireLogin(ready: boolean, signedIn: boolean) {
 }
 
 /** 명령 실행. 실패하면 서버 오류 상자(TX-CM-04, TX-CM-01 다시 불러오기)가 같은 명령을 다시 실행한다. */
+/**
+ * 명령 실행 도우미(설계 09 문서 5절). 명령 이름과 인자를 R.exec로 보낸다(브라우저판, 서버판 같음).
+ * 기다리는 동안 busy가 참이다. 실패하면 오류 상자(TX-CM-04)와 다시 시도 버튼을 보인다.
+ */
 export function useRun() {
   const [retry, setRetry] = useState<null | (() => void)>(null);
-  const run = <T,>(cmd: (db: Db, now: number) => T, after?: (r: T) => void) => {
+  const [busy, setBusy] = useState(false);
+  const run = <N extends CommandName,>(name: N, args: ArgsOf<N>, after?: (r: ResultOf<N>) => void) => {
     setRetry(null);
-    try {
-      const r = R.mutate(cmd);
-      after?.(r);
-    } catch {
-      setRetry(() => () => run(cmd, after));
-    }
+    setBusy(true);
+    R.exec(name, args).then(
+      (r) => { setBusy(false); after?.(r); },
+      () => { setBusy(false); setRetry(() => () => run(name, args, after)); },
+    );
   };
-  return { run, retry, error: retry ? <ErrorBox onRetry={retry} /> : null };
+  return { run, retry, busy, error: retry ? <ErrorBox onRetry={retry} /> : null };
 }
 
 export function ErrorBox({ onRetry }: { onRetry: () => void }) {

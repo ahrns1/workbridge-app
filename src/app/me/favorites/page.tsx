@@ -10,7 +10,6 @@ import { B3 } from "@/copy/b3";
 import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { favoriteProjects } from "@/domain/display";
-import * as E from "@/domain/engine";
 import type { Project } from "@/domain/types";
 
 const badgeOf = (p: Project) =>
@@ -45,7 +44,7 @@ export default function FavoritesPage() {
                   {list.map((p) => (
                     <div key={p.id} className="fav-item" data-testid="fav">
                       <ProjectCard p={p} badge={badgeOf(p)} />
-                      <Btn kind="g" small onClick={() => R.mutate((x) => E.setFavorite(x, me.id, p.id, false))} testId={`unsave-${p.id}`}>{B3.unsave}</Btn>
+                      <Btn kind="g" small onClick={() => void R.exec("setFavorite", { projectId: p.id, on: false }).catch(() => undefined)} testId={`unsave-${p.id}`}>{B3.unsave}</Btn>
                     </div>
                   ))}
                 </div>

@@ -33,7 +33,7 @@ function View() {
   const change = (kind: Kind, on: boolean) => {
     setSaved(false);
     // 바로 저장한다. 저장하지 못하면 서버 오류 상자가 뜨고 스위치는 바꾸기 전 값 그대로다.
-    run((x) => E.setNotifPref(x, me.id, kind, on), () => setSaved(true));
+    run("setNotifPref", { kind, on }, () => setSaved(true));
   };
 
   return (

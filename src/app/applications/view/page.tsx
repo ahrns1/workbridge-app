@@ -12,7 +12,6 @@ import { DetailFrame, useConfirmFocus, useRequireLogin, useRun, type SideBtn } f
 import { B4 } from "@/copy/b4";
 import { useDb } from "@/data/useStore";
 import { maskName } from "@/domain/display";
-import * as E from "@/domain/engine";
 
 function View() {
   const params = useSearchParams();
@@ -38,9 +37,9 @@ function View() {
   const open = ask && canSelect;
   const select = () => {
     setAsk(false);
-    run((x, now) => E.selectApplicant(x, me.id, a.id, now), (cid) => router.push(ROUTES.contract(cid)));
+    run("selectApplicant", { applicationId: a.id }, (cid) => router.push(ROUTES.contract(cid)));
   };
-  const meet = () => run((x, now) => E.requestMeeting(x, me.id, a.id, now), () => router.push(ROUTES.chat({ application: a.id })));
+  const meet = () => run("requestMeeting", { applicationId: a.id }, () => router.push(ROUTES.chat({ application: a.id })));
 
   const buttons: SideBtn[] = canSelect
     ? [

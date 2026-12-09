@@ -65,10 +65,10 @@ function Reset() {
     setTried(true);
     setFailed(false);
     if (!E.passwordOk(p1) || p1 !== p2) return;
-    try {
-      R.mutate((x, now) => E.resetPassword(x, token, now));
-      router.replace(ROUTES.passwordReset({ done: "1" }));
-    } catch { setFailed(true); }
+    R.exec("resetPassword", { token }).then(
+      () => router.replace(ROUTES.passwordReset({ done: "1" })),
+      () => setFailed(true),
+    );
   };
 
   return (
