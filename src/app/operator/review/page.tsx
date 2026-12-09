@@ -11,6 +11,7 @@ import { NoteBox, OpFrame, OpQueue, OpShell, useAsk } from "@/components/op";
 import { B6 } from "@/copy/b6";
 import { budgetValue, ymd } from "@/domain/display";
 import { pendingReviews } from "@/domain/operator";
+import { PendingOrders } from "@/components/server";
 
 function View() {
   const sp = useSearchParams();
@@ -29,6 +30,8 @@ function View() {
       {({ db }) => {
         if (!id) {
           return (
+            <>
+            <PendingOrders />
             <OpQueue
               titleCopy="TX-H31-01"
               rows={pendingReviews(db).map((p) => ({
@@ -36,6 +39,7 @@ function View() {
                 meta: [`${B6.by}: ${db.accounts.find((a) => a.id === p.clientId)?.name ?? ""}`, `${B6.submitted}: ${ymd(p.updatedAt)}`],
               }))}
             />
+            </>
           );
         }
         const p = db.projects.find((x) => x.id === id);

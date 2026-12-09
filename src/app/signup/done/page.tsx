@@ -7,6 +7,7 @@ import { ROUTES } from "@/app/routes";
 import { FormColumn } from "@/components/auth";
 import { Btn, Header, Pending, Screen, t } from "@/components/ui";
 import { useDb } from "@/data/useStore";
+import { ServerSignupNotice } from "@/components/server";
 
 const ROLE_NAME = { client: "클라이언트", partner: "파트너", operator: "운영자" } as const;
 
@@ -38,5 +39,6 @@ function Done() {
 }
 
 export default function SignupDonePage() {
+  if (process.env.NEXT_PUBLIC_BACKEND === "supabase") return <Screen><Header /><ServerSignupNotice /></Screen>; // 서버판은 가입하지 않는다(D10 나)
   return <Screen><Header /><Done /></Screen>;
 }

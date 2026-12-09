@@ -12,6 +12,7 @@ import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import { budgetValue, dday, fill, splitLabel } from "@/domain/display";
 import type { Account, Project } from "@/domain/types";
+import { SV } from "@/copy/server";
 
 // ---------- 문구 ----------
 
@@ -449,11 +450,11 @@ export function Pending({ id }: { id: string }) {
 
 // ---------- 이번 판 전용 ----------
 
-/** 테스트 데이터판 띠: 모든 화면 위쪽에 늘 보인다(기획 5절 7항). */
+/** 테스트 데이터판 띠: 모든 화면 위쪽에 늘 보인다(기획 5절 7항). 서버판은 실제 저장과 토스 테스트 결제가 있어 글을 바꾼다 */
 export function TestBanner() {
   return (
     <div className="wb-test-banner" role="note" data-testid="test-banner">
-      테스트 데이터판: 실제 결제와 실제 저장 없음
+      {process.env.NEXT_PUBLIC_BACKEND === "supabase" ? SV.banner : "테스트 데이터판: 실제 결제와 실제 저장 없음"}
     </div>
   );
 }

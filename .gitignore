@@ -43,3 +43,4 @@ next-env.d.ts
 # 흐름 시험 결과와 캡처
 /test-results/
 /playwright-report/
+/out-server/

@@ -26,6 +26,16 @@ npm run test:e2e     # 흐름 시험(Playwright). 먼저 npm run build. 이 컴�
 - 화면 오른쪽 아래 "테스트 도구"에서 계정 전환, 시각 이동, 테스트 메일함, 검수 처리, 예시 데이터 세트를 고른다.
 - 생성물(`src/copy/model.gen.ts`, `src/styles/hifi.gen.css`)은 손으로 고치지 않는다. 하이파이 모델이 바뀌면 `model-snapshot/`을 갱신하고 `npm run gen`을 실행한다.
 
+### 서버판 흐름 시험
+
+서버판(Supabase `workbridge`, 토스 테스트 키)은 원격 데이터를 초기화하므로 기존 흐름 시험과 따로 돌린다. 키와 비밀번호는 출력하지 않는다.
+
+1. 공개 키: `npx supabase projects api-keys --project-ref fwjpgvivgiwwhdumkanw -o json`의 publishable 값. 비밀 키가 같이 나오므로 파일로 받으면 공개 키만 남기고 지운다.
+2. 서버판 빌드: `NEXT_PUBLIC_BACKEND=supabase NEXT_PUBLIC_SUPABASE_URL=https://fwjpgvivgiwwhdumkanw.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=<공개 키> npx next build` 뒤 `out/`을 `out-server/`로 옮긴다(Git 제외). 이 세 값은 `.env.production.local`에 넣지 않는다(local 빌드와 흐름 시험이 같이 읽는다).
+3. 시험: `WB_ANON_KEY=<공개 키> WB_TEST_PASSWORD=<supabase/.env.secrets.local의 TEST_PASSWORD> npx playwright test -c playwright.server.config.ts`. 주소는 `http://localhost:3000`이어야 한다(`api` 함수 ORIGINS).
+4. 토스 결제창 안의 카드 인증은 실제 카드사 화면으로 넘어가므로 자동화하지 않는다. 시험은 결제창이 서버 금액으로 열리는 데까지 본다. 승인 성공 왕복은 사람이 확인한다.
+5. 끝나면 `npm run build`로 local 빌드를 다시 만든다(서버판 빌드가 `out/`을 덮었기 때문이다).
+
 ## 글꼴 라이선스
 
 - Pretendard: SIL Open Font License 1.1. npm 패키지 `pretendard`의 license 필드로 확인했다. 글꼴 파일을 직접 배포하는 배포 단계에서 라이선스 전문을 함께 둔다(디자인가이드 2.1).

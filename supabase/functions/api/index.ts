@@ -278,26 +278,35 @@ async function payConfirm(sb: SupabaseClient, req: Request, body: { orderId?: un
     return applyPay(sb, req, order, "실패", testFail);
   }
   // 승인 성공. 반영이 실패하면 주문을 "승인됨-반영 실패"로 두고 오류를 돌려준다(화면 오류 상자)
+  let out;
   try {
-    const out = await applyPay(sb, req, order, "성공");
-    await setOrder(sb, order.order_id, ["준비", "승인됨-반영 실패"], { status: "완료", payment_key: body.paymentKey });
-    return out;
+    out = await applyPay(sb, req, order, "성공");
   } catch (e) {
     await setOrder(sb, order.order_id, ["준비"], { status: "승인됨-반영 실패", payment_key: body.paymentKey });
     if (e instanceof DomainError) throw new PayError("PAY_APPLY", `결제는 승인됐지만 계약 반영 실패: ${e.message}`);
     throw e;
   }
+  // 계약은 이미 반영됐다. 주문 기록 갱신이 실패해도 성공으로 돌려준다(검수 2026-12-09 지적 1).
+  // 주문이 "준비"로 남아도 같은 주문의 다음 승인은 토스 멱등 키와 요청 키 pay:<orderId>로 중복 반영되지 않는다.
+  await markDone(sb, order.order_id, ["준비", "승인됨-반영 실패"], { status: "완료", payment_key: body.paymentKey });
+  return out;
+}
+
+/** 반영 성공 뒤 주문을 "완료"로. 실패는 로그만 남긴다(계약 반영 결과를 뒤집지 않는다) */
+async function markDone(sb: SupabaseClient, orderId: string, from: string[], patch: Record<string, unknown>) {
+  try { await setOrder(sb, orderId, from, patch); } catch (e) { console.error("주문 완료 기록 실패", orderId, String(e)); }
 }
 
 async function reapply(sb: SupabaseClient, req: Request, order: Order) {
+  let out;
   try {
-    const out = await applyPay(sb, req, order, "성공");
-    await setOrder(sb, order.order_id, ["승인됨-반영 실패"], { status: "완료" });
-    return out;
+    out = await applyPay(sb, req, order, "성공");
   } catch (e) {
     if (e instanceof DomainError) throw new PayError("PAY_APPLY", `계약 반영 다시 실패: ${e.message}`);
     throw e;
   }
+  await markDone(sb, order.order_id, ["승인됨-반영 실패"], { status: "완료" });
+  return out;
 }
 
 /** 4 실패 복귀: 준비 주문일 때만 실패로 바꾸고 N-19. 새로고침은 아무것도 바꾸지 않는다 */

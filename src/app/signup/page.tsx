@@ -12,6 +12,7 @@ import * as R from "@/data/repository";
 import { useDb } from "@/data/useStore";
 import * as E from "@/domain/engine";
 import { DomainError } from "@/domain/types";
+import { ServerSignupNotice } from "@/components/server";
 
 function Signup() {
   const params = useSearchParams();
@@ -131,6 +132,7 @@ function Signup() {
 }
 
 export default function SignupPage() {
+  if (process.env.NEXT_PUBLIC_BACKEND === "supabase") return <Screen><Header /><ServerSignupNotice /></Screen>; // 서버판은 가입하지 않는다(D10 나)
   return (
     <Screen>
       <Header />
