@@ -1705,7 +1705,7 @@ function redact(db, viewerId, opt = {}) {
   const viewer = viewerId ? db.accounts.find((a) => a.id === viewerId) ?? null : null;
   if (viewer?.role === "operator") return structuredClone(db);
   const me = viewer?.id ?? null;
-  const showMails = !!opt.testTools;
+  const showMails = !!opt.testTools && !opt.server;
   const contracts = me ? db.contracts.filter((c) => c.clientId === me || c.partnerId === me) : [];
   const contractIds = new Set(contracts.map((c) => c.id));
   const myAppProjectIds = new Set(me ? db.applications.filter((a) => a.partnerId === me).map((a) => a.projectId) : []);
@@ -1738,7 +1738,7 @@ function redact(db, viewerId, opt = {}) {
     messages: me ? db.messages.filter((m) => isThreadParty(db, m.thread, me)) : [],
     favorites: me ? db.favorites.filter((f) => f.partnerId === me) : [],
     mails: showMails ? db.mails : [],
-    requestKeys: showMails ? db.requestKeys : {},
+    requestKeys: {},
     nextPaymentFails: db.nextPaymentFails
   });
 }

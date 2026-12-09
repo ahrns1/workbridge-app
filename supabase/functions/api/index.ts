@@ -75,7 +75,7 @@ const ctxOf = (offset: number): CommandContext => {
   return { now, today: kstYmd(now), server: true, testTools: TEST_TOOLS };
 };
 
-const view = (db: Db, actor: string | null) => redact(db, actor, { testTools: TEST_TOOLS });
+const view = (db: Db, actor: string | null) => redact(db, actor, { testTools: TEST_TOOLS, server: true });
 
 /** 읽기: 기한 판정 뒤 바뀌면 저장(충돌이면 저장 없이 판정 결과만 보낸다, 설계 14절 4) */
 async function read(sb: SupabaseClient, req: Request) {
@@ -94,10 +94,12 @@ async function read(sb: SupabaseClient, req: Request) {
 async function exec(sb: SupabaseClient, req: Request, body: { name?: unknown; args?: unknown; requestKey?: unknown }) {
   const name = body.name;
   if (!isCommandName(name) || SERVER_INTERNAL.has(name)) throw new DomainError("INVALID", "알 수 없는 명령");
-  const key = typeof body.requestKey === "string" && body.requestKey.length <= 200 ? `exec:${body.requestKey}` : null;
+  const raw = typeof body.requestKey === "string" && body.requestKey.length <= 200 ? body.requestKey : null;
   for (let i = 0; i < MAX_TRY; i++) {
     const s = await load(sb);
     const actor = await actorOf(sb, req, s.db);
+    // 요청 키는 실행자마다 따로 센다. 남이 같은 키를 보내도 내 결과를 받지 못한다(비판적 사고 검수 5-e)
+    const key = raw ? `exec:${actor ?? "guest"}:${raw}` : null;
     if (key && s.db.requestKeys[key] !== undefined) {
       return { ok: true, result: JSON.parse(s.db.requestKeys[key]), version: s.version, offset: s.offset, actor, db: view(s.db, actor) };
     }

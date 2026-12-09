@@ -82,4 +82,15 @@ describe("읽기 거르기(설계 09 4절)", () => {
     expect(redact(full, null, { testTools: true }).mails).toHaveLength(full.mails.length);
     expect(full).toEqual(before);
   });
+
+  it("요청 키는 운영자에게만, 서버판 메일함도 운영자에게만(남의 명령 결과 노출 차단)", () => {
+    const full = seed();
+    full.requestKeys["exec:u-x:k"] = JSON.stringify("남의 결과");
+    full.mails.push({ id: "m1", to: "x@test.workbridge", kind: "인증 메일", token: "t", createdAt: NOW, expiresAt: NOW + 1 });
+    for (const v of [null, T.client1.id, T.partner1.id]) {
+      expect(redact(full, v, { testTools: true }).requestKeys).toEqual({});
+      expect(redact(full, v, { testTools: true, server: true }).mails).toEqual([]);
+    }
+    expect(redact(full, T.operator.id, { testTools: true, server: true }).requestKeys).toEqual(full.requestKeys);
+  });
 });

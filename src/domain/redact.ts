@@ -1,6 +1,7 @@
 // 읽기 거르기(설계 09 문서 4절). 서버가 read와 exec 응답을 보내기 전에 보는 사람에 맞게 Db를 거른다.
 // 원칙: 보는 사람이 당사자가 아닌 기록은 보내지 않는다. 남의 계정은 이름, 역할, 공개 프로필만 보낸다(메일 제외).
-// 운영자는 전부 본다. 메일함(mails)과 요청 키(requestKeys)는 운영자와 시험 도구에만 보낸다.
+// 운영자는 전부 본다. 요청 키(requestKeys)에는 남의 명령 결과가 있어 운영자 말고는 보내지 않는다.
+// 메일함(mails)은 브라우저판 가입 시험용이다. 서버판(server)은 가입을 막으므로 운영자 말고는 보내지 않는다.
 
 import type { Account, Db, Project } from "./types";
 
@@ -38,8 +39,10 @@ function isThreadParty(db: Db, thread: string, viewerId: string): boolean {
 }
 
 export interface RedactOptions {
-  /** 시험 도구가 켜져 있으면 메일함과 요청 키를 보낸다(가입 흐름 시험용 모의 메일함) */
+  /** 시험 도구가 켜져 있으면 메일함을 보낸다(브라우저판 가입 흐름 시험용 모의 메일함) */
   testTools?: boolean;
+  /** 서버판이면 true. 운영자가 아니면 메일함을 보내지 않는다 */
+  server?: boolean;
 }
 
 /**
@@ -51,7 +54,7 @@ export function redact(db: Db, viewerId: string | null, opt: RedactOptions = {})
   if (viewer?.role === "operator") return structuredClone(db);
 
   const me = viewer?.id ?? null;
-  const showMails = !!opt.testTools;
+  const showMails = !!opt.testTools && !opt.server;
 
   // 내가 당사자인 계약
   const contracts = me ? db.contracts.filter((c) => c.clientId === me || c.partnerId === me) : [];
@@ -96,7 +99,7 @@ export function redact(db: Db, viewerId: string | null, opt: RedactOptions = {})
     messages: me ? db.messages.filter((m) => isThreadParty(db, m.thread, me)) : [],
     favorites: me ? db.favorites.filter((f) => f.partnerId === me) : [],
     mails: showMails ? db.mails : [],
-    requestKeys: showMails ? db.requestKeys : {},
+    requestKeys: {},
     nextPaymentFails: db.nextPaymentFails,
   });
 }
