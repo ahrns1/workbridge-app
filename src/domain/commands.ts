@@ -15,7 +15,15 @@ export interface CommandContext {
   server: boolean;
   /** 시험 도구 허용(서버판은 TEST_TOOLS=on일 때만, 설계 13절 노랑 3) */
   testTools: boolean;
+  /**
+   * 서버 내부 호출(토스 승인 확인 뒤 api 함수가 직접 부름)이면 true.
+   * 브라우저가 보낸 exec 요청에는 절대 true를 넣지 않는다. 서버 전용 명령(payContract)은 이 값이 있어야 실행된다.
+   */
+  internal?: boolean;
 }
+
+/** 서버판에서 브라우저 요청으로는 부를 수 없는 명령 */
+export const SERVER_INTERNAL: ReadonlySet<string> = new Set(["payContract"]);
 
 /** 명령 하나. db를 바꾸고 결과를 돌려준다. 오류는 DomainError로 던진다. */
 type Command<A, R> = (db: Db, actorId: string | null, args: A, ctx: CommandContext) => R;
@@ -96,8 +104,9 @@ export const COMMANDS = {
     E.cancelContractBeforePayment(db, who(a), x.contractId, c.now)) as Command<{ contractId: string }, void>,
   /** 결제 반영. 브라우저판은 모의 결제로 쓴다. 서버판은 화면에서 부를 수 없고 결제 승인 뒤 서버만 부른다(설계 7절) */
   payContract: ((db, a, x: { contractId: string; requestKey?: string; result?: "성공" | "실패" }, c) => {
-    if (c.server && x.result === undefined) throw new DomainError("FORBIDDEN", "서버판 결제는 결제 승인으로만");
-    return E.payContract(db, who(a), x.contractId, c.now, x.requestKey, x.result);
+    // 서버판: 결과는 서버가 토스 승인 API로 확인한 값만 받는다. 브라우저가 보낸 result는 믿지 않는다.
+    if (c.server && (!c.internal || x.result === undefined)) throw new DomainError("FORBIDDEN", "서버판 결제는 결제 승인으로만");
+    return E.payContract(db, who(a), x.contractId, c.now, x.requestKey, c.server ? x.result : undefined);
   }) as Command<{ contractId: string; requestKey?: string; result?: "성공" | "실패" }, "성공" | "실패">,
 
   // ---------- 진행 ----------
@@ -189,6 +198,7 @@ export const isCommandName = (n: unknown): n is CommandName => typeof n === "str
 
 /** 명령 실행. 끝나면 기한 규칙을 판정한다(repository.mutate와 같은 순서). */
 export function runCommand<N extends CommandName>(db: Db, actorId: string | null, name: N, args: ArgsOf<N>, ctx: CommandContext): ResultOf<N> {
+  if (ctx.server && !ctx.internal && SERVER_INTERNAL.has(name)) throw new DomainError("FORBIDDEN", "서버 전용 명령");
   const cmd = COMMANDS[name] as unknown as Command<ArgsOf<N>, ResultOf<N>>;
   const r = cmd(db, actorId, args, ctx);
   E.applyDeadlines(db, ctx.now);

@@ -9,6 +9,8 @@ const NOW = new Date("2026-12-02T10:00:00+09:00").getTime();
 const C1 = T.client1.id, P1 = T.partner1.id, OP = T.operator.id;
 const local: CommandContext = { now: NOW, today: "2026-12-02", server: false, testTools: true };
 const server: CommandContext = { ...local, server: true, testTools: false };
+/** 토스 승인 확인 뒤 api 함수가 부르는 경우 */
+const serverInternal: CommandContext = { ...server, internal: true };
 const input = {
   title: "시험 프로젝트", category: "웹 개발", workType: "외주" as const, description: "설명", skills: ["React"],
   fileNames: [], budget: { kind: "fixed" as const, min: 1000 }, period: "2주", workMode: "원격", recruitDeadline: "2026-12-20",
@@ -40,7 +42,7 @@ function sliceByCommands(db: Db, ctx: CommandContext) {
   runCommand(db, C1, "confirmContract", { contractId: cid }, ctx);
   runCommand(db, P1, "signContract", { contractId: cid, requestKey: "k-sign-p" }, ctx);
   runCommand(db, C1, "signContract", { contractId: cid, requestKey: "k-sign-c" }, ctx);
-  runCommand(db, C1, "payContract", { contractId: cid, requestKey: "k-pay", result: "성공" }, ctx);
+  runCommand(db, C1, "payContract", { contractId: cid, requestKey: "k-pay", result: "성공" }, ctx.server ? { ...ctx, internal: true } : ctx);
   return cid;
 }
 
@@ -75,7 +77,7 @@ describe("명령 목록(설계 09 3절)", () => {
     runCommand(db, P1, "signContract", { contractId: cid }, local);
     runCommand(db, C1, "signContract", { contractId: cid }, local);
     db.nextPaymentFails = true;
-    expect(runCommand(db, C1, "payContract", { contractId: cid, result: "실패" }, server)).toBe("실패");
+    expect(runCommand(db, C1, "payContract", { contractId: cid, result: "실패" }, serverInternal)).toBe("실패");
     expect(db.nextPaymentFails).toBe(true);
     expect(E.getContract(db, cid).status).toBe("결제 대기");
     expect(db.notifications.some((n) => n.eventId === "N-19" && n.userId === C1)).toBe(true);
@@ -91,6 +93,33 @@ describe("명령 목록(설계 09 3절)", () => {
       expect(() => runCommand(db, null, n, {} as never, server), n).toThrow(expect.objectContaining({ code: "FORBIDDEN" }));
     }
     expect(() => runCommand(db, C1, "payContract", { contractId: "x" }, server)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }));
+  });
+
+  it("서버판: 브라우저 요청이 결제 결과를 넣어 보내도 거부한다(결제 우회 차단)", () => {
+    const db = base();
+    const pid = runCommand(db, C1, "saveAndSubmitProject", { input }, local);
+    runCommand(db, OP, "reviewProject", { projectId: pid, decision: "통과", note: "" }, local);
+    const aid = runCommand(db, P1, "submitApplication", { projectId: pid, input: appInput }, local);
+    const cid = runCommand(db, C1, "selectApplicant", { applicationId: aid }, local);
+    runCommand(db, C1, "confirmContract", { contractId: cid }, local);
+    runCommand(db, P1, "signContract", { contractId: cid }, local);
+    runCommand(db, C1, "signContract", { contractId: cid }, local);
+    expect(() => runCommand(db, C1, "payContract", { contractId: cid, result: "성공" }, server)).toThrow(expect.objectContaining({ code: "FORBIDDEN" }));
+    expect(E.getContract(db, cid).status).toBe("결제 대기");
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it("브라우저판: result를 넣어 보내도 무시하고 모의 결제 규칙(nextPaymentFails)을 따른다", () => {
+    const db = base();
+    const pid = runCommand(db, C1, "saveAndSubmitProject", { input }, local);
+    runCommand(db, OP, "reviewProject", { projectId: pid, decision: "통과", note: "" }, local);
+    const aid = runCommand(db, P1, "submitApplication", { projectId: pid, input: appInput }, local);
+    const cid = runCommand(db, C1, "selectApplicant", { applicationId: aid }, local);
+    runCommand(db, C1, "confirmContract", { contractId: cid }, local);
+    runCommand(db, P1, "signContract", { contractId: cid }, local);
+    runCommand(db, C1, "signContract", { contractId: cid }, local);
+    db.nextPaymentFails = true;
+    expect(runCommand(db, C1, "payContract", { contractId: cid, result: "성공" }, local)).toBe("실패");
   });
 
   it("시험 도구: 꺼져 있으면 거부, 서버판은 운영자만", () => {

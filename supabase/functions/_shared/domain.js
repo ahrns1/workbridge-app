@@ -1532,6 +1532,7 @@ JUMPS.push(
 );
 
 // src/domain/commands.ts
+var SERVER_INTERNAL = /* @__PURE__ */ new Set(["payContract"]);
 var who = (actorId) => {
   if (!actorId) throw new DomainError("FORBIDDEN", "\uB85C\uADF8\uC778 \uD544\uC694");
   return actorId;
@@ -1581,8 +1582,8 @@ var COMMANDS = {
   cancelContractBeforePayment: ((db, a, x, c) => cancelContractBeforePayment(db, who(a), x.contractId, c.now)),
   /** 결제 반영. 브라우저판은 모의 결제로 쓴다. 서버판은 화면에서 부를 수 없고 결제 승인 뒤 서버만 부른다(설계 7절) */
   payContract: ((db, a, x, c) => {
-    if (c.server && x.result === void 0) throw new DomainError("FORBIDDEN", "\uC11C\uBC84\uD310 \uACB0\uC81C\uB294 \uACB0\uC81C \uC2B9\uC778\uC73C\uB85C\uB9CC");
-    return payContract(db, who(a), x.contractId, c.now, x.requestKey, x.result);
+    if (c.server && (!c.internal || x.result === void 0)) throw new DomainError("FORBIDDEN", "\uC11C\uBC84\uD310 \uACB0\uC81C\uB294 \uACB0\uC81C \uC2B9\uC778\uC73C\uB85C\uB9CC");
+    return payContract(db, who(a), x.contractId, c.now, x.requestKey, c.server ? x.result : void 0);
   }),
   // ---------- 진행 ----------
   submitDeliverable: ((db, a, x, c) => submitDeliverable(db, who(a), x.contractId, x.input, c.now, x.requestKey)),
@@ -1665,6 +1666,7 @@ var COMMANDS = {
 };
 var isCommandName = (n) => typeof n === "string" && Object.prototype.hasOwnProperty.call(COMMANDS, n);
 function runCommand(db, actorId, name, args, ctx) {
+  if (ctx.server && !ctx.internal && SERVER_INTERNAL.has(name)) throw new DomainError("FORBIDDEN", "\uC11C\uBC84 \uC804\uC6A9 \uBA85\uB839");
   const cmd = COMMANDS[name];
   const r = cmd(db, actorId, args, ctx);
   applyDeadlines(db, ctx.now);
