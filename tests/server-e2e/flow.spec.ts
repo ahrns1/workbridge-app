@@ -158,7 +158,10 @@ test("서버판 안내: 상단 띠 글, 가입 화면 대신 시험 계정 안�
   await expect(client).toHaveURL(/\/login\/\?next=/);
   await client.context().close();
 
-  // 운영자 검수 대기: 미반영 주문이 없으면 목록 상자를 그리지 않는다(payPending 호출은 오류 없이 끝난다)
+  // 운영자 검수 대기: 미반영 주문이 없으면 목록 상자를 그리지 않는다. 화면은 오류를 삼키므로 같은 op를 직접 불러 성공과 0건을 본다
+  const pend = await api(await token("operator@test.workbridge"), { op: "payPending" });
+  expect(pend.ok, `payPending ${pend.code}`).toBe(true);
+  expect(pend.orders).toHaveLength(0);
   const operator = await signIn(browser, "operator");
   await operator.goto("/operator/review/");
   await expect(operator.locator('[data-copy="TX-H31-01"]').first()).toBeVisible({ timeout: 20_000 });

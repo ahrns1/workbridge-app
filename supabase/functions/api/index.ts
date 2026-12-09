@@ -292,9 +292,13 @@ async function payConfirm(sb: SupabaseClient, req: Request, body: { orderId?: un
   return out;
 }
 
-/** 반영 성공 뒤 주문을 "완료"로. 실패는 로그만 남긴다(계약 반영 결과를 뒤집지 않는다) */
+/** 반영 성공 뒤 주문을 "완료"로. 3번까지 시도하고 그래도 실패하면 로그만 남긴다(계약 반영 결과를 뒤집지 않는다, 검수 2026-12-09 대안) */
 async function markDone(sb: SupabaseClient, orderId: string, from: string[], patch: Record<string, unknown>) {
-  try { await setOrder(sb, orderId, from, patch); } catch (e) { console.error("주문 완료 기록 실패", orderId, String(e)); }
+  for (let i = 0; i < 3; i++) {
+    try { await setOrder(sb, orderId, from, patch); return; } catch (e) {
+      if (i === 2) console.error("주문 완료 기록 실패", orderId, String(e)); else await backoff(i);
+    }
+  }
 }
 
 async function reapply(sb: SupabaseClient, req: Request, order: Order) {
