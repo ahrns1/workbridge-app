@@ -143,6 +143,13 @@ describe("서버판", () => {
     expect(sessionStorage.getItem("wb:auth")).toBeNull();
   });
 
+  it("로그인 뒤 첫 read가 서버 오류면 ServerError로 거부하고 세션을 남기지 않는다", async () => {
+    fakeServer((c) => c.url.includes("/auth/") ? json({ access_token: "t", refresh_token: "r", expires_in: 3600 }) : new Response("x", { status: 503 }));
+    R.__setBackendForTest("supabase");
+    await expect(R.signIn("a@test.workbridge", "pw")).rejects.toMatchObject({ name: "ServerError" });
+    expect(sessionStorage.getItem("wb:auth")).toBeNull();
+  });
+
   it("가결제는 브라우저판에서 거부한다", async () => {
     R.__setBackendForTest("local");
     await expect(R.pay("payPrepare", { contractId: "c" })).rejects.toMatchObject({ code: "LOCAL_ONLY" });

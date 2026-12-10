@@ -141,7 +141,8 @@ export function createServerBackend(cfg: ServerConfig, emit: () => void) {
       setAuth(a);
       expired = false;
       snap = null; // 실행자가 바뀌므로 보이는 범위를 새로 받는다
-      await refresh();
+      // 첫 read가 실패하면 세션을 남기지 않는다(화면은 실패를 보이는데 토큰이 남는 일을 막는다, 12-10 검수)
+      try { await refresh(); } catch (e) { setAuth(null); throw e; }
       const id = snap ? (snap as Snapshot).actor : null;
       if (!id) { setAuth(null); throw new DomainError("FORBIDDEN", "계정 없음"); }
       return id;
