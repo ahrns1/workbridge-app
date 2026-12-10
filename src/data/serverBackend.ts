@@ -39,7 +39,9 @@ export function createServerBackend(cfg: ServerConfig, emit: () => void) {
       method: "POST", headers: { apikey: cfg.anonKey, "content-type": "application/json" }, body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) throw new DomainError(r.status === 400 ? "INVALID" : "FORBIDDEN", "로그인 실패");
+    // 400만 메일이나 비밀번호 오류다. 429(요청 많음), 5xx, 토큰 없는 응답은 서버 오류로 나눈다(로그인 화면이 TX-CM-04를 보인다)
+    if (r.status === 400) throw new DomainError("INVALID", "로그인 실패");
+    if (!r.ok || !j.access_token) throw new ServerError(r.ok ? "AUTH_RESPONSE" : `AUTH_${r.status}`, "로그인 서버 오류");
     return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + Number(j.expires_in ?? 3600) * 1000, email: j.user?.email ?? "" };
   }
 

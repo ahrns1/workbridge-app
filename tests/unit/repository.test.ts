@@ -129,6 +129,20 @@ describe("서버판", () => {
     expect(sessionStorage.getItem("wb:auth")).toBeNull();
   });
 
+  it("로그인: 400은 DomainError, 429와 5xx와 토큰 없는 응답은 ServerError로 나누고 세션을 남기지 않는다", async () => {
+    let res: () => Response = () => json({ error: "invalid_grant" }, 400);
+    fakeServer(() => res());
+    R.__setBackendForTest("supabase");
+    await expect(R.signIn("a@test.workbridge", "pw")).rejects.toMatchObject({ name: "DomainError", code: "INVALID" });
+    res = () => json({ error: "over_request_rate_limit" }, 429);
+    await expect(R.signIn("a@test.workbridge", "pw")).rejects.toMatchObject({ name: "ServerError", code: "AUTH_429" });
+    res = () => new Response("x", { status: 503 });
+    await expect(R.signIn("a@test.workbridge", "pw")).rejects.toMatchObject({ name: "ServerError", code: "AUTH_503" });
+    res = () => json({});
+    await expect(R.signIn("a@test.workbridge", "pw")).rejects.toMatchObject({ name: "ServerError", code: "AUTH_RESPONSE" });
+    expect(sessionStorage.getItem("wb:auth")).toBeNull();
+  });
+
   it("가결제는 브라우저판에서 거부한다", async () => {
     R.__setBackendForTest("local");
     await expect(R.pay("payPrepare", { contractId: "c" })).rejects.toMatchObject({ code: "LOCAL_ONLY" });

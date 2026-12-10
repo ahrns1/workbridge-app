@@ -32,7 +32,7 @@ async function signIn(browser: Browser, who: string) {
   await page.goto("/login/");
   await page.locator("#li-email").fill(`${who}@test.workbridge`);
   await page.locator("#li-pw").fill(PW);
-  // 실패 원인을 남긴다: Auth 응답 코드(429 횟수 제한도 화면에는 "맞지 않음"으로 보인다)
+  // 실패 원인을 남긴다: Auth 응답 코드(429 횟수 제한은 화면에 TX-CM-04 오류 상자로 보인다, login-errors.spec.ts)
   page.on("response", (r) => { if (r.url().includes("/auth/v1/token") && r.status() !== 200) console.log(`Auth 응답 ${r.status()} (${who})`); });
   await page.getByTestId("login-submit").click();
   await expect(page).not.toHaveURL(/\/login\//, { timeout: 20_000 });
